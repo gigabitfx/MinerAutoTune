@@ -1,0 +1,417 @@
+# Miner AutoTune
+
+Monitors and tunes small Bitcoin miners on your home network. It finds the best clock speed and voltage for each miner within the temperature and power limits you set, and keeps adjusting while they run.
+
+![The Miner AutoTune window with example miners](docs/screenshot.png)
+
+> **Warning:** this program overclocks hardware. Wrong limits can shorten the life of a miner, damage it, or overload its power supply. Set limits that suit your cooling and your power supply, and use it at your own risk.
+
+## Contents
+
+- [Supported miners](#supported-miners)
+- [Install and start](#install-and-start)
+- [First setup](#first-setup)
+- [Main window](#main-window)
+- [How tuning works](#how-tuning-works)
+- [Settings](#settings)
+- [Avalon Nano 3S](#avalon-nano-3s)
+- [Web version](#web-version)
+- [Docker](#docker)
+- [Logs and tools](#logs-and-tools)
+- [Troubleshooting](#troubleshooting)
+- [Donate](#donate)
+- [Credits and license](#credits-and-license)
+
+## Supported miners
+
+| Miner | Notes |
+|---|---|
+| Bitaxe Gamma 601 and 602 | Other Bitaxe models with the same web interface may work, but aren't tested. |
+| NerdQAxe++, including Rev 7 | Firmware 1.1.3 or newer also reports hardware errors. |
+| Avalon Nano 3S with [Mujina](https://github.com/IxTechCrypto/mujina) firmware | Recognized when you add it, and [set up for you](#avalon-nano-3s). |
+
+## Install and start
+
+You need Python 3. The program is tested with Python 3.14 on Windows 11.
+
+### Windows
+
+1. Download the exe from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and open it. Its name has the version in it, such as `MinerAutoTune-1.0.exe`.
+2. Choose the folder for the program, and whether you want a desktop shortcut and a Start menu entry. Then choose **Install**.
+3. From then on, open the program with the shortcut, or with `Miner AutoTune.exe` in that folder. You can delete the file you downloaded.
+
+**If Windows or the browser warns about the exe:** it isn't signed with a paid certificate, so they don't know it.
+
+- **Microsoft Edge**, "isn't commonly downloaded": point to the file in the Downloads list and choose **...**, then **Keep**. Then choose the arrow next to **Delete**, and **Keep anyway**.
+- **Windows**, "Windows protected your PC": choose **More info**, then **Run anyway**.
+
+**If an antivirus blocks the exe:** new programs without a certificate are sometimes blocked by mistake. Please don't switch your antivirus off for it. Report the file as a [false alarm to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission), and use the way [without the exe](#without-the-exe) in the meantime.
+
+You can also build the exe yourself, see below.
+
+The exe downloads the program from the latest release into a new or empty folder, or into one that only holds the settings and logs of a copy you uninstalled. If the program is already in the folder you choose, it uses that. If that copy is older, it offers to [update](#update) it.
+
+If Python or a package from `requirements.txt` is missing, the exe asks whether to install it, shows the progress, and then opens the program. It installs nothing without asking. Python comes from [python.org](https://www.python.org/downloads/) through winget, for your Windows account only. If winget isn't on the PC, the exe opens the download page instead.
+
+The exe starts the program with your installed Python. If the program is already open, it brings that window forward instead of opening a second copy.
+
+#### Update
+
+The title of the main window shows which version you have. When a new version is out, **Update to** and its number appear in the menu bar, after **Exit**. Choose it, then choose **Update**. You can also download the newest exe and open it: it finds the installed program and offers the same.
+
+- The program stops all monitors, closes, and opens again with the new version. Tuning starts by itself only if **Auto-Start** is on.
+- Your settings, your logs and other files of yours stay as they are.
+- If something goes wrong, the version you had is put back.
+- The replaced files and a copy of your settings are kept in `previous version` in the program's folder, until the next update. To go back, choose **Exit** and copy everything from there into the program's folder. This also brings back the settings from that time.
+
+The program looks for a new version on GitHub once a day and sends nothing about you or your miners. It installs nothing without asking. In a folder with `.git`, it never offers an update.
+
+#### Uninstall
+
+Open Windows **Settings**, choose **Apps**, then **Installed apps**. Find **Miner AutoTune**, choose **...**, then **Uninstall**. If the program is open, it stops all monitors and closes first. Your miners keep running with their current settings.
+
+- **Removed:** the program's files, `previous version`, and its shortcuts on the desktop, in the Start menu and for starting at logon.
+- **Kept:** your settings and logs, unless you tick **Also delete my settings and logs**. Other files of yours in the folder always stay. To use your settings again, install into the same folder. Move other files out of it first.
+- **Not touched:** Python and its packages. Uninstalling needs Python, so remove Miner AutoTune first. Then you can uninstall Python from the same Windows list if nothing else needs it.
+
+The program puts itself in that list when it opens, if the exe installed it. A copy you unpacked yourself isn't listed: turn off **Start at Logon**, close the program and delete its folder.
+
+**Build the exe yourself:** download this project and run `launcher\build.cmd`. It uses the C# compiler that comes with Windows. The exe only installs, downloads and opens the program; `maintenance.py` replaces the files in an update and uninstalls. An exe in the project's folder starts the program from there and downloads nothing.
+
+#### Without the exe
+
+Install Python yourself, download this project, open a terminal in the folder and run:
+
+```powershell
+pip install -r requirements.txt
+python main.py
+```
+
+**Start it with Windows:** turn on **Start at Logon** on the **Tuner** page in Settings. It needs the exe. Turn on **Auto Start** as well, so tuning starts by itself.
+
+### Linux, macOS and Raspberry Pi
+
+The window needs Tkinter. On Debian, Ubuntu and Raspberry Pi OS:
+
+```bash
+sudo apt install python3-tk python3-venv
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py
+```
+
+On macOS with Homebrew, install `python` and `python-tk` instead of the two `apt` packages. This version of the program hasn't been tested on Linux or macOS.
+
+For a computer without a screen, use the [web version](#web-version).
+
+## First setup
+
+1. Choose **Settings**. On the **Miners** page, use **Scan Network** to search for miners, or **Add Miner** to enter an address. **Local** scans your home network, and **Custom** a range you enter. A bar beside the buttons shows how far a scan is. After a scan, a list shows the type of each new miner. Untick the ones you don't want, give the others a nickname, and choose **Add**. A miner that is off can only be added with Add Miner. It is recognized once it answers.
+2. Check the limits of each miner. They are filled in with careful [starting values](#starting-values). If a box is still blank because the program doesn't know the model, fill it in yourself. The table **Suggested ranges by miner type** below the miners shows a range, or a single number for the highest value. Clock, voltage and power are the outer limits of the miners themselves and of public tools, so don't use them as a starting point. Max Temp, Max VR Temp and Max Err % are the highest that public guides and tools advise. A box turns orange when its value is outside the range.
+3. Tick **Enable** for each miner you want to tune, then choose **Save**.
+4. Choose **Start**.
+
+Raise the limits once you know your miner stays cool. For Max Watts, leave a margin below what the power supply can deliver.
+
+### Starting values
+
+A new miner gets a value in every box it uses. A Bitaxe or NerdQAxe++ starts with its stock clock and voltage, and its limits are the lowest and highest values its own dashboard offers. These are examples, because another model or firmware can report other values:
+
+| | Gamma 601 and 602 | NerdQAxe++ | NerdQAxe++ Rev 7 | Avalon Nano 3S |
+|---|---|---|---|---|
+| Min to Max Freq | 400 to 690 MHz | 500 to 600 MHz | 500 to 1000 MHz | 338 to 428 MHz |
+| Start Freq | 525 MHz | 600 MHz | 600 MHz | 368 MHz |
+| Min to Max Volt | 1000 to 1250 mV | 1120 to 1200 mV | 1120 to 1300 mV | 3496 to 3756 mV |
+| Start Volt | 1150 mV | 1150 mV | 1200 mV | 3626 mV |
+| Max Temp | 65 °C | 65 °C | 65 °C | 80 °C |
+| Max Watts | 22 W | 100 W | 120 W | 75% of its supply's rating, such as 105 W |
+| Max VR Temp | 70 °C | 70 °C | 70 °C | Not used, no sensor |
+| Max Err % | 3 | 3 | 3 | 4 |
+| Poll Sec | 5 | 5 | 5 | 15 |
+
+- **Max Watts:** a Bitaxe that runs on 5 V gets 22 W, because some are sold with a 25 W power supply. With a stronger one, you can raise it.
+- **Max Err % and Poll Sec** are copied from the [Tuner page](#tuner-page) when the miner is added, except on the Nano 3S. Clear a box to let that miner follow the Tuner page.
+- **Older firmware** may not report its limits. The program then uses the stock values of the model. It knows the Bitaxe Max, Ultra, Hex, Supra, Supra Hex, Gamma and Gamma Turbo, and the NerdAxe, NerdAxe Gamma, NerdQAxe+, NerdQAxe++ and NerdOCTAXE. Of these, only the Gamma 601 and 602 and the NerdQAxe++ are tested. For other models, clock, voltage and power stay blank when they aren't reported.
+
+A new miner stays off until you tick **Enable**. Miners that are already in the list keep their values.
+
+Only run one copy of the program, and don't use another tuner on the same miners. Two tuners would keep undoing each other's changes.
+
+## Main window
+
+**Top bar:** Settings, Start, Stop and Exit. **Exit** and the window's X stop the tuning, wait until every miner's monitor has finished, and then close. The miners keep their last clock and voltage.
+
+**Table:** one row per miner.
+- Frequency, voltage, temperatures, watts and errors each have a box with two columns. **Now** is the miner's current value, and **Max** is the limit set for that miner on the Miners page. A dash means there is no limit, or for the Nano 3S, that Max Watts follows its power supply.
+- To change a **Max** value, a nickname or an IP address, right-click it and choose **Change …**, then type in the cell. **Enter** saves, and **Escape** or a click elsewhere cancels. A new limit also works while tuning. After a new address, choose Stop, then Start. The Nano 3S has no Max VR Temp, and its other limits can only be changed while its App Tuning is on.
+- Click a column title to sort. Drag its edge to change the width. The other columns fit their values.
+- Click an IP address to open that miner's own page.
+- Click a **Goal** to change it. This also works while tuning.
+- **Firmware** shows a link when a newer version is available. The program never installs firmware itself.
+- Temperatures, watts and efficiency (J/TH) are colored in the **Now** column, from blue (low) to red (close to the highest for that type of miner).
+- Frequency and voltage are colored by where they are in the [suggested range](#first-setup): blue at the bottom, red at the top. A NerdQAxe++ can be close to red in normal use, because its range is small.
+- Errors are blue at 0% and red at the miner's Max Err %. There is no color if the firmware doesn't report errors.
+- Firmware is green when it is up to date and orange when a newer version is available.
+
+**Right-click a miner** to change the value you clicked (see above) or all its settings (**Edit Miner Settings** opens the Miners page at that miner), refresh or restart it, open its web page, check its firmware, or remove it.
+
+**Graphs** beside the list of adjustments show clock speed, voltage, temperatures, hashrate, power, efficiency or errors for the last hour, day, week or month. Solid lines are Max Hashrate, dotted lines Best Efficiency.
+
+**Console and Errors** list what the program does and what goes wrong.
+
+The window remembers its size and layout when you close it.
+
+## How tuning works
+
+Every miner has one of two goals:
+
+- **Max Hashrate** climbs step by step to the fastest clock that stays within the limits.
+- **Best Efficiency** looks for the clock with the lowest energy use per terahash (J/TH), then lowers the voltage a little where the chip allows it. It searches again every hour by default.
+
+After each change, the program waits for the readings to settle and averages several of them before it decides.
+
+| When this happens | The program |
+|---|---|
+| Chip temperature, VR temperature or power goes over its limit | Lowers the clock and voltage right away. Once it reaches your minimum values it can't go lower and only warns you. |
+| Too many hardware errors, or less hashrate than expected | Treats the setting as unstable, and tries a bit more voltage or a lower clock |
+| A clock turned out too hot or unstable (Max Hashrate only) | Avoids it for an hour by default, and longer each time it fails again, up to 8 hours |
+| The hashrate reading is frozen | Restarts the miner, except a Nano 3S |
+| A miner doesn't answer | Keeps trying, while the other miners continue as usual |
+
+When you start the program again, each miner carries on from its current clock and voltage. If that is above your limits, it is lowered first and judged after about 20 seconds, once the readings come from the new clock. The memory of clocks that failed starts empty.
+
+## Settings
+
+Choose **Settings** in the top bar. **Save** applies all pages at once. **Cancel** discards what you typed. Scan, Add and Remove take effect right away.
+
+### Miners page
+
+| Column | Meaning |
+|---|---|
+| Miner | The nickname and the IP address. You can change both here. A miner that hasn't told its type also has a box for that. |
+| Min, Max and Start Freq | Clock speed in MHz. The start value is only used when the current clock can't be read or is below the minimum. |
+| Min, Max and Start Volt | Core voltage in mV |
+| Max Temp | Highest chip temperature in °C |
+| Max Watts | Highest power use. Blank means no limit, except on the Nano 3S. |
+| Max VR Temp | Highest temperature of the voltage regulator in °C. Blank uses the Max Temp value. The Nano 3S doesn't report it. |
+| Max Err %, Poll Sec, Goal | This miner's own values. Blank or Default uses the Tuner page. |
+
+**Copy** and **Paste** copy one miner's values to another, but not its nickname, address or type. An Avalon Nano 3S has [three more switches](#avalon-nano-3s) below its row.
+
+### Tuner page
+
+Each setting has a short explanation beside it. These are the ones you're most likely to need:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Default Tuning Goal | Max Hashrate | For miners without a goal of their own |
+| Monitor Interval | 5 s | How often each miner is checked |
+| Temp Tolerance | 2 °C | Stops climbing this far below Max Temp |
+| Settle Time After Change | 180 s | Longest wait after a change |
+| Min Hashrate vs Expected | 0.95 | Below this share, a miner counts as unstable |
+| Max Hardware Error | 3 % | Above this, a miner counts as unstable |
+| Power Headroom | 0.97 | Stops climbing at this share of Max Watts |
+| Enforce Safe Frequency/Voltage Tiers | On | Uses the pairs in `cpu_voltage_scaling_safeguards.csv` |
+| Start at Logon | Off | Opens the program when you sign in to Windows. Windows only. |
+| Auto Start | Off | Starts tuning when the program opens |
+| Log Folder | `logs` | Where the logs are kept. Existing logs move along when you change it. |
+
+### Display page
+
+Theme (system, light or dark), and everything about the table's colors:
+
+| Setting | Meaning |
+|---|---|
+| Color the Values | Turns all of the table's colors on or off |
+| Columns to Color | Turns them on or off for each column |
+| Values That Turn Red | Per type of miner: chip temperature, VR temperature, watts, J/TH, frequency, voltage and error rate. Blank uses the built-in value shown beside it. |
+| Values That Turn Blue | Per type of miner: frequency and voltage. Errors are blue at 0%. |
+| Colors | The five colors, for the light and the dark theme. Click one to change it. |
+| Numbers below the colors | How far below red each color is |
+| Built-in Colors and Values | Puts everything back. Choose **Save** to keep it. |
+
+These only change colors, not the tuning limits.
+
+### Web Server page
+
+Runs the [web page](#web-version) while the program is open, so you can check and control the miners from a browser. Changes take effect when you choose **Save**.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Web Server | Off | Runs the web page |
+| Open From | This computer only | **Home network** also lets phones and other computers open it |
+| Port | 5000 | The last part of the page's address. Change it if another program uses it. |
+| Ask for Password | Off | The browser asks for the user name and password |
+| User Name | admin | |
+| Password | None | Blank keeps the one you have. `config.json` only holds a scrambled form (a hash). |
+| Allow Changes | On | Off makes the page view-only: no Start, Stop, restarts or settings |
+| Refresh Every | 15 s | How often the page reads the miners |
+| Console Lines | 200 | How many console lines the page shows |
+
+The page's address is shown at the bottom. If you choose Home network, Windows may ask whether Python may use the network. Allow it for private networks only.
+
+> **Warning:** without a password, anyone on your network can change your miners' settings. The page uses plain `http`, so the password isn't encrypted on your network. Use one you don't use anywhere else, and never forward the port to the internet.
+
+### Settings file
+
+Everything is saved in `config.json`, which the program creates on first start. A few options are only in that file. Close the program before you edit it. Start at Logon isn't in it: that is a shortcut in the Windows Startup folder.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `data_log_enabled` | `true` | Write the daily logs |
+| `data_log_dir` | `"logs"` | The log folder, for the web version. In the desktop window, use **Log Folder** in Settings instead: it also moves your existing logs. |
+| `data_log_retention_days` | `14` | Delete daily logs older than this |
+| `data_log_interval` | `30` | Seconds between log lines while a miner holds steady |
+| `firmware_check_hours` | `6` | How often to look for new firmware on GitHub. `0` turns it off, and also the daily look for a new version of this program. |
+
+To keep the settings somewhere else, set the environment variable `MINER_CONFIG` to the path of the file.
+
+## Avalon Nano 3S
+
+The Nano 3S must run [Mujina](https://github.com/IxTechCrypto/mujina) firmware. Add it like any other miner, with **Scan Network** or **Add Miner**. The program recognizes it and fills in its [starting values](#starting-values). If the miner can't tell what its power supply is rated for, **Max Watts** stays blank, which also means 75% of the rating.
+
+These worked on one Nano 3S, so check that they suit yours. Nothing is tuned until you tick **Enable** on the Miners page.
+
+These switches are below the miner on the Miners page. All three start switched on:
+
+| Switch | What it does |
+|---|---|
+| App Tuning | The program sets the clock and voltage. When it's off, the miner's own AutoTune follows the goal you choose. |
+| Fan Control | The program also controls the fan, based on the chip and outlet temperatures. It needs App Tuning. When you switch it off, the miner gets your own fan curve back. |
+| Automatic Restart | Restarts the miner when its chips stay offline |
+
+The switches take effect while tuning is running, or else at the next Start.
+
+These are the outer limits, not recommendations:
+
+- **Clock:** 130 to 550 MHz.
+- **Voltage:** 3300 to 3912 mV, except 3600 mV. The firmware rejects exactly 3600 mV, because the chips stop working properly there. Your range may include it, as the starting values do: the program skips it.
+- **Max Watts:** 134 W with a power supply rated at 140 W or more, and 80% of the rating with a smaller one. Above 112 W, use a stronger supply than the one the miner came with. A **Power Profile** chosen on the miner's own dashboard lowers the limit to that profile's watts.
+
+One option is only in `config.json`, in the miner's own entry: `psu_fraction`, the share of the power supply's rating to use when Max Watts is blank (default `0.75`).
+
+### Using the miner's own dashboard
+
+Click the miner's IP address to open its dashboard. While **App Tuning** is on, the program sets the clock and voltage, so leave most of the dashboard's tuning alone:
+
+| On the dashboard | With App Tuning on |
+|---|---|
+| Auto tuner **Profile** | Leave it **Off**. The program switches it off when tuning starts. |
+| **Live Tuning** | Not needed. If you apply something there, the program carries on from it. Core Voltage takes 3300 to 3912 mV, except 3600 mV. |
+| **Power Target** | Leave it blank. The program switches it off. |
+| **Per-Chip MHz Offsets** | Leave them alone. They work against the clock the program sets. |
+| **Power Profile** | **Standard** (112 W) for the supply it came with. **Aggressive** (130 W) or **Custom** only with a strong 140 W adapter or a separate DC supply. |
+| **Fan Control** | Leave it on **Auto**. You can still save your own fan curve there: the program's Fan Control uses it as its starting point. |
+
+With **App Tuning** off, the dashboard's auto tuner does the work. The program then picks the profile that fits the miner's goal.
+
+The [Mujina guide](https://github.com/IxTechCrypto/mujina/blob/main/docs/nano3s-install-guide.md) explains the dashboard itself.
+
+## Web version
+
+The desktop program can run the web page too: see [Web Server page](#web-server-page). This part is about running the program without a window, for example on a Raspberry Pi or a server:
+
+```bash
+python3 main.py headless
+```
+
+Then open `http://<address of that computer>:5000` in a browser. Press Ctrl+C in the terminal to stop it.
+
+> **Warning:** the web page has no password unless you set one. Anyone who can open it can change your miners' settings. Use it only on a home network you trust, and never forward its port to the internet.
+
+It uses the options of the [Web Server page](#web-server-page), except **Web Server** itself: without a window, the page always runs. If you never saved any, it opens to your home network on port 5000, without a password. To set them, use the desktop window on any computer and copy the `web_server` part of its `config.json`.
+
+The web page has the miner table, the console, the main settings, and Start and Stop. **Scan Network** and **Add Miner** recognize new miners and fill in their starting values too. A scan adds every miner it finds, and you change the nicknames in the table. The graphs, colors, suggested ranges, Nano 3S switches, Web Server page, Start at Logon and Log Folder are only in the desktop window. To start tuning by itself, set `"auto_start_autotuner": true` in `config.json`.
+
+### Start it with Linux
+
+Create `/etc/systemd/system/miner-autotune.service`, with your own user name and folder:
+
+```ini
+[Unit]
+Description=Miner AutoTune
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/MinerAutoTune
+ExecStart=/home/pi/MinerAutoTune/.venv/bin/python main.py headless
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then turn it on:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now miner-autotune
+```
+
+## Docker
+
+In the project folder:
+
+```bash
+docker compose up -d --build
+```
+
+Then open `http://<address of that computer>:5000`. The same warning applies: there is no password unless you set one. The address and port come from the Docker files, not from the settings. Open the page with that address, not `localhost`: **Local** under Scan Network uses it to find your home network.
+
+Settings are kept in the `data` folder and logs in `logs`, so they survive an update. In Docker, tuning doesn't start by itself. Choose **Start Autotuner** on the page after each restart. The Docker files haven't been tested with this version of the program.
+
+| To do this | Run |
+|---|---|
+| See the output | `docker compose logs -f` |
+| Stop it | `docker compose down` |
+
+## Logs and tools
+
+The logs are in the `logs` folder, or in the **Log Folder** you chose in Settings:
+
+- `miner_log_<date>.csv` has the raw readings of every miner. Files older than 14 days are deleted.
+- `clock_history.csv` has 10-minute averages for the week and month graphs.
+
+When you choose another folder, the program copies the logs there and only then deletes the old ones. If that fails, the old folder stays in use. A folder on the PC itself works best: a network drive that is off can make the program slow to open.
+
+Run the tools from the project folder:
+
+| Command | What it does |
+|---|---|
+| `python tools/analyze_log.py --days 2` | Shows which limits held each miner back, and what it reached at each clock. It only reads the logs. |
+| `python tools/collect_stats.py --duration 7200` | Records readings to a separate file for two hours. It never changes a miner. It skips the Nano 3S. |
+| `python tools/make_release.py` | Makes the exe, with the version in its name, and the zip file for a release from the last commit. It needs Windows and Git, and uploads nothing. With `--tag v1.2-test1`, the exe downloads that test release instead of the latest one. |
+| `python tools/make_screenshot.py` | Makes the picture at the top of this page again, with made-up miners in the layout and theme your program last saved. It needs Windows and `pip install pillow`. |
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| The program doesn't open | Open a terminal in the folder and run `python main.py` to see the error. If something is missing, open `Miner AutoTune.exe` and choose **Install**, or run `pip install -r requirements.txt`. |
+| "The download was not found on GitHub" | The project has no release, or isn't public. Download the project yourself if you can open it, and run `launcher\build.cmd` in its folder. |
+| The installation fails | The reason is at the end of the text in the window. Check the internet connection and choose **Try Again**. |
+| "AutoTuner settings are incomplete" | Fill in the clock, voltage and temperature limits on the Miners page. |
+| A miner doesn't climb any further | Check its temperature, VR temperature and power against its limits. The console says why it is holding. |
+| Scan Network doesn't find a miner | It must be on the same network and answer in a browser. With a VPN on, **Local** can show the VPN's addresses. Use **Custom** then. A Nano 3S must run Mujina firmware. You can also add a miner by its IP address. |
+| The web page doesn't open | The Web Server page in Settings shows its address, or why it can't start. From another device, **Open From** must be Home network, and the firewall must allow Python on private networks. |
+| A miner stays offline | Open its web page. If that doesn't load either, disconnect its power for a moment. |
+
+## Donate
+
+![Bitcoin QR](docs/img/btc-qr.png)
+
+`bc1qcu52y8k8ljryuvc69dqtlf5qr7jxje48lsqkhr`
+
+## Credits and license
+
+Based on [bitaxe-temp-monitor](https://github.com/andewkuehne/bitaxe-temp-monitor), started by Hurllz.
+
+- **Birdman332** (Reddit): GUI management features
+- **AndrewKuehne** (GitHub): web interface and Docker support
+- **Dean Collier**, **~ Kent ~**, **mrv777** and **0x00-debug**: other contributors to the original project
+
+Good tools for testing a single miner: [Bitaxe-Hashrate-Benchmark](https://github.com/WhiteyCookie/Bitaxe-Hashrate-Benchmark) by WhiteyCookie, and [its fork](https://github.com/mrv777/bitaxe-hashrate-benchmark) by mrv777.
+
+Released under the [MIT License](LICENSE).

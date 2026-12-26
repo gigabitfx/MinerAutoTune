@@ -1,0 +1,12 @@
+services:
+  app:
+    build: .
+    container_name: miner_autotune
+    ports:
+      - "5000:5000"
+    environment:
+      - MINER_CONFIG=data/config.json
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped

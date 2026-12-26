@@ -1,0 +1,11 @@
+.git
+__pycache__
+v1
+logs
+data
+docs
+launcher
+tools
+config.json
+*.exe
+*.md

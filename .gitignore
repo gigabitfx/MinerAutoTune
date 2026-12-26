@@ -1,0 +1,21 @@
+# Python bytecode
+__pycache__/
+
+# Virtual Environment
+venv/
+.venv/
+
+# IDE specific folders
+.vscode/
+.idea/
+
+# Your own settings and data
+config.json
+config.json.tmp
+data/
+logs/
+miner_stats_*.csv
+
+# Built with launcher/build.cmd and tools/make_release.py
+*.exe
+/release/
