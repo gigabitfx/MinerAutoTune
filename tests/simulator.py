@@ -130,6 +130,7 @@ class Miner:
     def __init__(self, model, clock, freq, volt, seed=1, room=0.0, offline=()):
         self.model, self.clock, self.freq, self.volt = model, clock, freq, volt
         self.random, self.room, self.offline = random.Random(seed), room, offline
+        self.seed = seed
         self.at, self.errors, self.history = clock.now, 0.0, []
         power = model.power(freq, volt)
         self.temp, self.vr = (base + self.ambient() + per_watt * power for base, per_watt in (model.chip, model.vr))
@@ -168,6 +169,9 @@ class Miner:
         every, good, _ = self.averages(60) if self.history else (*model.hashing(self.freq, self.volt), 0)
         hashrate = every if model.errors_included else good
         power = model.power(self.freq, self.volt) * self.noise(0.004)
+        # Measured: the hashrate also differs from minute to minute.
+        minute = random.Random(f"{self.seed} {int(self.clock.now / 60)}")
+        hashrate *= 1 + minute.gauss(0, 0.0085 if model.errors_included else 0.003)
         info = {**model.info, **self.FAN, "version": "v1", "uptimeSeconds": int(self.clock.now),
                 "frequency": self.freq, "coreVoltage": self.volt, "power": power,
                 "voltage": model.volts_in - model.sag * power,

@@ -64,7 +64,7 @@ A lower clock needs less voltage, so energy per hash falls with the clock, until
 | Supra | 450 MHz | 1150 mV | 18.5 |
 | Ultra | 450 MHz | 1150 mV | 25.5 |
 
-J/TH readings vary by about 1% at a fixed setting, and a step of 10 mV changes them by about as much. So small steps can't be judged by J/TH alone. The program starts with steps of 30 mV, and accepts one when the power clearly falls and the good hashrate stays within 1%.
+J/TH readings vary by about 1% at a fixed setting, and a step of 10 mV changes them by about as much. Most of that is the hashrate: on a Bitaxe, the average of one minute differs by about 0.85% from the next, against 0.2 to 0.35% for the power. So the program works out the good hashrate from the clock and the errors, unless the counted one is clearly lower or there are no error readings. That is two to three times steadier. The program starts with steps of 30 mV, and accepts one when the power clearly falls and the good hashrate stays within 1%.
 
 ## By chip
 
@@ -88,14 +88,15 @@ Before, the table for the BM1370 was used for all of them. For a Bitaxe Max, whi
 
 | Miner | Max Hashrate: good hashrate | changes per hour | Best Efficiency: J/TH | changes per hour |
 |---|---|---|---|---|
-| Gamma 602 | +6.6% | 0.5 → 1.2 | 0.0% | 6.9 → 1.1 |
-| Gamma 601 | 0.0% | 0.8 → 0.5 | −4.3% | 7.0 → 1.2 |
-| NerdQAxe++ | +3.4% | 0.5 → 0.7 | −2.2% | 8.5 → 1.1 |
-| NerdQAxe++ Rev 7 | +1.2% | 0.5 → 0.9 | +0.1% | 5.6 → 1.3 |
+| Gamma 602 | +6.6% | 0.5 → 1.2 | −1.1% | 6.9 → 0.9 |
+| Gamma 601 | 0.0% | 0.8 → 0.5 | −1.9% | 7.0 → 1.2 |
+| NerdQAxe++ | +3.4% | 0.5 → 0.7 | −2.0% | 6.6 → 0.9 |
+| NerdQAxe++ Rev 7 | +1.4% | 0.5 → 1.1 | −0.5% | 5.1 → 1.2 |
 | Avalon Nano 3S | 0.0% | 0 → 0 | −8.2%, with 11.5% less hashrate | 0 → 1.1 |
 
 - The Gamma 601 gains nothing in Max Hashrate, because its errors are already too high to lower the voltage.
-- With their starting limits, new miners with a BM1370 stay within 0.5% of what they did before. The guessed models with older chips gain 2 to 4% hashrate (the Max 37%) or save 1.5 to 8% energy per hash.
+- With Max Undervolt at 80 mV instead of 50, the Gamma 602 goes down to 1050 mV in Best Efficiency and uses 6% less energy per hash than with 50. It makes no difference to the Gamma 601, which needs more voltage.
+- With their starting limits, new miners with a BM1370 stay within 0.5% of what they did before. The guessed models with older chips gain 2 to 4% hashrate (the Max 36%) or save 4 to 8% energy per hash.
 - In Max Hashrate, the Ultra, Hex, Supra, Supra Hex and NerdAxe also use 5 to 10% more energy per hash, because they get a higher voltage for their clock.
 
 ## What was left out

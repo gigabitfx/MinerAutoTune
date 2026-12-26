@@ -149,6 +149,12 @@ class Voltages(unittest.TestCase):
         self.assertEqual(tuner.good_hashrate({}, 1000, 9), 1000)
         self.assertEqual(tuner.good_hashrate({"hashRateHasErrors": True}, 1000, None), 1000)
 
+    def test_steady_hashrate(self):
+        self.assertAlmostEqual(tuner.steady_hashrate(980, 1000, 1), 990)
+        self.assertAlmostEqual(tuner.steady_hashrate(800, 1000, 1), 824)
+        self.assertEqual(tuner.steady_hashrate(980, 1000, None), 980)
+        self.assertEqual(tuner.steady_hashrate(980, 0, 1), 980)
+
 
 if __name__ == "__main__":
     unittest.main()

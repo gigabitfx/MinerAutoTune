@@ -800,6 +800,19 @@ def good_hashrate(info, hash_rate, errors):
     return hash_rate * (1 - min(errors, 100) / 100)
 
 
+def steady_hashrate(measured, expected, errors):
+    """The good hashrate, from the clock and the errors rather than counted.
+
+    A Bitaxe's counted hashrate differs by about 0.85% from one minute to the next,
+    which is as much as a step of the tuner gains. Clock and errors vary far less.
+    measured: the counted one, without the failed hashes. It is used if there are no
+    error readings, or if it is so much lower that a part of the chip must be idle.
+    """
+    if errors is None or not expected:
+        return measured
+    return min(expected * (1 - min(errors, 100) / 100), measured * 1.03)
+
+
 def input_voltage_5v(info):
     """The supply's voltage in volts on a miner that runs on 5 V, else None."""
     millivolts = info.get("voltage")
@@ -2307,7 +2320,8 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             avg_errors = (sum(error_samples) / len(error_samples)) if error_samples else None
             avg_vr = sum(s[4] for s in samples) / len(samples)
             samples.clear()
-            good_hash = good_hashrate(info, avg_hash, avg_errors) if improved else avg_hash
+            good_hash = (steady_hashrate(good_hashrate(info, avg_hash, avg_errors),
+                                         expected_hashrate, avg_errors) if improved else avg_hash)
             avg_jth = efficiency_jth(avg_power, good_hash)
 
             # ---------------------------------------------------------------
