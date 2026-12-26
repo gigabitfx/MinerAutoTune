@@ -165,16 +165,20 @@ The window remembers its size and layout when you close it.
 
 Every miner has one of two goals:
 
-- **Max Hashrate** climbs step by step to the fastest clock that stays within the limits.
-- **Best Efficiency** looks for the clock with the lowest energy use per terahash (J/TH), then lowers the voltage a little where the chip allows it. It searches again every hour by default.
+- **Max Hashrate** climbs step by step to the fastest clock that stays within the limits. When heat or power stops it and there are few errors, it lowers the voltage a little to make room for a faster clock.
+- **Best Efficiency** looks for the clock with the lowest energy use per terahash (J/TH), then lowers the voltage a little where the chip allows it. It searches again after an hour by default, and waits longer each time nothing changed, up to 8 hours.
 
-After each change, the program waits for the readings to settle and averages several of them before it decides.
+After each change, the program waits for the readings to settle and averages several of them before it decides. It compares settings by their good hashes: a Bitaxe includes failed ones in its hashrate, so the program subtracts them.
+
+[How to tune each miner](docs/tuning-research.md) explains the methods, with measurements and sources.
 
 | When this happens | The program |
 |---|---|
 | Chip temperature, VR temperature or power goes over its limit | Lowers the clock and voltage right away. Once it reaches your minimum values it can't go lower and only warns you. |
 | Too many hardware errors, or less hashrate than expected | Treats the setting as unstable, and tries a bit more voltage or a lower clock |
 | A clock turned out too hot or unstable (Max Hashrate only) | Avoids it for an hour by default, and longer each time it fails again, up to 8 hours |
+| The supply voltage of a 5 V miner drops below 4.9 V | Stops climbing, and lowers the clock below 4.8 V |
+| The miner's own fan control aims for a temperature too close to Max Temp (Max Hashrate only) | Warns you once, because the clock then can't go up. It doesn't change the fan target. |
 | The hashrate reading is frozen | Restarts the miner, except a Nano 3S |
 | A miner doesn't answer | Keeps trying, while the other miners continue as usual |
 
@@ -211,7 +215,8 @@ Each setting has a short explanation beside it. These are the ones you're most l
 | Min Hashrate vs Expected | 0.95 | Below this share, a miner counts as unstable |
 | Max Hardware Error | 3 % | Above this, a miner counts as unstable |
 | Power Headroom | 0.97 | Stops climbing at this share of Max Watts |
-| Enforce Safe Frequency/Voltage Tiers | On | Uses the pairs in `cpu_voltage_scaling_safeguards.csv` |
+| Max Undervolt Below Paired | 50 mV | How far the voltage may go below the usual one for a clock. Half of it when the firmware doesn't report errors. |
+| Enforce Safe Frequency/Voltage Tiers | On | Uses the usual voltage for each clock: the pairs in `cpu_voltage_scaling_safeguards.csv` for the BM1370 chip, and values based on the stock settings for older chips |
 | Start at Logon | Off | Opens the program when you sign in to Windows. Windows only. |
 | Auto Start | Off | Starts tuning when the program opens |
 | Log Folder | `logs` | Where the logs are kept. Existing logs move along when you change it. |
@@ -281,6 +286,8 @@ These switches are below the miner on the Miners page. All three start switched 
 | Automatic Restart | Restarts the miner when its chips stay offline |
 
 The switches take effect while tuning is running, or else at the next Start.
+
+With App Tuning on, **Best Efficiency** can lower the hashrate by more than 10%, because this miner uses less energy per hash at a lower clock and voltage. Raise Min Freq to keep more of it.
 
 These are the outer limits, not recommendations:
 
@@ -382,6 +389,7 @@ Run the tools from the project folder:
 |---|---|
 | `python tools/analyze_log.py --days 2` | Shows which limits held each miner back, and what it reached at each clock. It only reads the logs. |
 | `python tools/collect_stats.py --duration 7200` | Records readings to a separate file for two hours. It never changes a miner. It skips the Nano 3S. |
+| `python -m unittest discover tests` | Tries the tuning on made-up miners, in about a minute. `python tests/compare.py OLD-FOLDER` compares it with an older copy of the program. Not in the zip file of a release. |
 | `python tools/make_release.py` | Makes the exe, with the version in its name, and the zip file for a release from the last commit. It needs Windows and Git, and uploads nothing. With `--tag v1.2-test1`, the exe downloads that test release instead of the latest one. |
 | `python tools/make_screenshot.py` | Makes the picture at the top of this page again, with made-up miners in the layout and theme your program last saved. It needs Windows and `pip install pillow`. |
 

@@ -274,6 +274,12 @@ def report_outages(by_ip):
     return []
 
 
+def miners_with_errors_included():
+    """The addresses of the Bitaxes. Their hashrate includes the failed hashes."""
+    return {miner.get("ip") for miner in _config().get("miners", [])
+            if miner.get("type") and not miner["type"].startswith(("Nerd", "Avalon"))}
+
+
 def percentile(values, fraction):
     if not values:
         return None
@@ -282,7 +288,7 @@ def percentile(values, fraction):
     return ordered[max(0, index)]
 
 
-def report_miner(ip, rows):
+def report_miner(ip, rows, errors_included=False):
     print("=" * 78)
     span = rows[-1]["_t"] - rows[0]["_t"]
     hours = span.total_seconds() / 3600.0
@@ -307,6 +313,8 @@ def report_miner(ip, rows):
     buckets = operating_points(rows)
     if buckets:
         print(f"\n  Steady-state operating points (>=3 min at the setting):")
+        if errors_included:
+            print("    (GH/s and J/TH without the failed hashes, which a Bitaxe counts too)")
         print(f"    {'MHz':>5} {'mV':>5} {'n':>4} {'GH/s':>8} {'W':>7} "
               f"{'J/TH':>7} {'err%':>6} {'temp':>6} {'VR':>5}")
         scored = []
@@ -318,6 +326,11 @@ def report_miner(ip, rows):
                      "hash": mean_of("hashrate_1m"), "power": mean_of("power"),
                      "jth": mean_of("jth"), "err": mean_of("error_percentage"),
                      "temp": mean_of("temp"), "vr": mean_of("vr_temp")}
+            if errors_included and entry["hash"] and entry["err"]:
+                good = entry["hash"] * (1 - entry["err"] / 100)
+                if entry["power"]:
+                    entry["jth"] = entry["power"] / good * 1000
+                entry["hash"] = good
             scored.append(entry)
             print(f"    {freq:5.0f} {volt:5.0f} {entry['n']:4d} "
                   f"{fmt(entry['hash'], '8.1f')} {fmt(entry['power'], '7.2f')} "
@@ -417,15 +430,22 @@ def suggest(summary):
     return out
 
 
+PROJECT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _config():
+    try:
+        with open(os.path.join(PROJECT, os.environ.get("MINER_CONFIG") or "config.json"),
+                  encoding="utf-8") as file:
+            config = json.load(file)
+    except (OSError, ValueError):
+        return {}
+    return config if isinstance(config, dict) else {}
+
+
 def log_directory():
     """The folder set in the program's settings."""
-    project = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    try:
-        with open(os.path.join(project, os.environ.get("MINER_CONFIG") or "config.json")) as file:
-            folder = json.load(file).get("data_log_dir")
-    except (OSError, ValueError, AttributeError):
-        folder = None
-    return os.path.join(project, folder or "logs")
+    return os.path.join(PROJECT, _config().get("data_log_dir") or "logs")
 
 
 def main():
@@ -456,9 +476,10 @@ def main():
         by_ip[row.get("ip") or "?"].append(row)
 
     suggestions = []
+    bitaxes = miners_with_errors_included()
     for ip in sorted(by_ip):
         print()
-        suggestions += suggest(report_miner(ip, by_ip[ip]))
+        suggestions += suggest(report_miner(ip, by_ip[ip], ip in bitaxes))
     suggestions += report_outages(by_ip)
 
     print("\n" + "=" * 78)

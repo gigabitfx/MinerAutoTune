@@ -1374,7 +1374,7 @@ class BitaxeAutotuningApp:
             "power_headroom": ("Power Headroom (0-1):",
                                "Stops climbing at this share of Max Watts (0.97 = 97%)"),
             "max_undervolt_mv": ("Max Undervolt Below Paired (mV):",
-                                 "Best Efficiency only: how far voltage may be trimmed"),
+                                 "How far the voltage may go below the usual one for a clock"),
             "efficiency_deadband": (
                 "Efficiency Deadband (0-1):",
                 "Best Efficiency only: smaller gains are ignored (0.02 = 2%)"),

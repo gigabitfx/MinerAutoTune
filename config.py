@@ -154,7 +154,7 @@ def get_default_config():
         # Measured J/TH noise at a fixed setting is ~0.9-1.1% (p90 1.24%), so a
         # 1% deadband sat right in the noise. 2% is comfortably above it.
         "efficiency_deadband": 0.02,        # J/TH change smaller than this counts as noise
-        "efficiency_reprobe_interval": 3600,  # re-run the search this often
+        "efficiency_reprobe_interval": 3600,  # first wait before searching again; doubles up to 8 h
         "max_undervolt_mv": 50,             # how far below the paired voltage the trim may go
         # Raw miner data recorded to logs/miner_log_YYYYMMDD.csv for debugging
         # and benchmarking. Dense while a miner settles after a change, sparse
