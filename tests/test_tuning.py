@@ -113,6 +113,13 @@ class Tuning(unittest.TestCase):
                 rows = [row for row in miner.history if row[0] > START + 15 * 3600]
                 self.assertLess(sum(row[4] for row in rows) / len(rows), watts)
 
+    def test_nano_recovers_from_too_little_voltage(self):
+        """A firmware update can leave it at its lowest voltage."""
+        miner, limits = run("Avalon Nano 3S", "max_hash", 2, start=(408, 3496))
+        fine = next(row[0] for row in miner.history if row[8] >= 3652)
+        self.assertLess(fine - START, 20 * 60)
+        self.assertWithin(miner, limits)
+
     def test_fan_warning(self):
         class Automatic(simulator.Miner):
             FAN = {"autofanspeed": 1, "temptarget": 69, "fanspeed": 40}

@@ -224,7 +224,8 @@ class Nano(Miner):
             raise requests.exceptions.ConnectTimeout("offline")
         path = url.rsplit("/", 1)[1]
         if path == "nano3s-detail":
-            every, good, _ = self.averages(131)
+            every, good, _ = (self.averages(131) if self.history
+                              else (*self.model.hashing(self.freq, self.volt), 0))
             return Answer({"ipc_connected": True, "temp_max": self.temp + self.random.gauss(0, 0.3),
                            "pll_freq_commanded": [self.freq + o for o in (-30, -10, 10, 30)],
                            "ghsspd": good * self.noise(0.006), "ghsmm": self.freq * 14.66,

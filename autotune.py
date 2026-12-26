@@ -1142,7 +1142,13 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
             state["search"]["tried"].add((freq, volt))
             return undo(f"{errors:.1f}% errors")
         raised = (freq, higher_volt)
-        if (state["trial"] != "trim" and higher_volt <= limits["max_volt"]
+        if limits["can_search"] and errors > limits["max_errors"] * 4 and not state["origin"]:
+            # Far too little, for example after a firmware update. Don't take all day.
+            for _ in range(2):
+                further = (freq, mujina.next_volt(raised[1], 1))
+                if further[1] <= limits["max_volt"] and fits(further, power) and not is_banned(further):
+                    raised = further
+        if (state["trial"] != "trim" and raised[1] <= limits["max_volt"]
                 and fits(raised, power) and not is_banned(raised)):
             return move(raised, f"{errors:.1f}% errors. Raising voltage", "warning")
         if state["origin"]:
