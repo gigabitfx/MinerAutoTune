@@ -208,7 +208,7 @@ It is the [web version](#web-version) of the program, so there is no desktop win
 - **Uninstall:** right-click the app and choose **Uninstall**. This also deletes its settings and logs. Your miners keep running with their current settings.
 - **Settings and logs** are in `umbrel/app-data/gigabitfx-miner-autotune/data`. To use the settings of a desktop copy, stop the app, put your `config.json` into `config` there, and start the app.
 - **Time zone:** the first browser that opens the page sets it. You can change it under **Global Settings**.
-- **What is tested:** umbrelOS 2.1.1 on an Intel/AMD computer: installing, updating, restarting, finding five real miners and showing their readings. Tuning was tested with a made-up miner in the same image. A Raspberry Pi with Umbrel and tuning real miners from Umbrel are not tested.
+- **What is tested:** umbrelOS 2.1.1 in a virtual machine on an Intel/AMD computer: installing, updating, restarting, finding five real miners and showing their readings. Tuning was tested with a made-up miner in the same image. A Raspberry Pi with Umbrel and tuning real miners from Umbrel are not tested.
 
 ### Good to know on Linux and macOS
 
