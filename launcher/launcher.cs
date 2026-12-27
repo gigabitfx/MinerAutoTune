@@ -19,7 +19,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Miner AutoTune")]
 [assembly: AssemblyProduct("Miner AutoTune")]
-[assembly: AssemblyVersion("1.0.1.0")]         // tools/make_release.py names the release after it
+[assembly: AssemblyVersion("1.0.2.0")]         // tools/make_release.py names the release after it
 // Without this, Windows gives it the network settings of 2010, which GitHub refuses.
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
