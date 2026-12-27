@@ -240,7 +240,9 @@ class BitaxeAutotuningApp:
         for sequence in ("<Configure>", "<B1-Motion>", "<ButtonRelease-1>"):
             self.tree.bind(sequence, self._queue_cell_links, add="+")
         # Rows shift a little between light and dark; wait until they have.
-        self.tree.bind("<<ThemeChanged>>", lambda e: self.root.after(50, self._realign_overlays))
+        self.tree.bind("<<ThemeChanged>>", lambda e: self.root.after(50, self._on_new_theme))
+        self._showed_every_row = False
+        self.root.bind("<<ThemeChanging>>", self._note_table_fits, add="+")
 
         # Clicking a Goal cell offers the objective choices for that miner.
         self.tree.bind("<Button-1>", self._on_tree_click, add="+")
@@ -494,6 +496,18 @@ class BitaxeAutotuningApp:
             self._color_firmware(ip)
         self._place_cell_links()
         self.adjust_graph.draw()
+
+    def _note_table_fits(self, event=None):
+        """Before the theme changes: remember whether the table has all the room it needs."""
+        table = self._pane_widgets()[0]
+        self._showed_every_row = table.winfo_height() >= table.winfo_reqheight()
+
+    def _on_new_theme(self):
+        """The table can need more room now. One the user made smaller stays as it is."""
+        if self._showed_every_row:
+            self._showed_every_row = False
+            self._grow_table()
+        self._realign_overlays()
 
     def _realign_overlays(self):
         self._queue_cell_links()
@@ -1061,8 +1075,11 @@ class BitaxeAutotuningApp:
         count, before = len(self.tree.get_children()), self._rows_before
         self._rows_before = count
         self.tree.config(height=max(3, min(count, 10)))
-        if before is None or count <= before:
-            return
+        if before is not None and count > before:
+            self._grow_table()
+
+    def _grow_table(self):
+        """Give the table the height it needs, taken from the console."""
         self.root.update_idletasks()
         table, console = self._pane_widgets()[:2]
         grow = min(table.winfo_reqheight() - table.winfo_height(),

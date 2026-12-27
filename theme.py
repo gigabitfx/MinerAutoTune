@@ -94,6 +94,7 @@ class Theme:
 
     def _update(self):
         if self._wanted() != self.dark:
+            self.root.event_generate("<<ThemeChanging>>")
             self.dark = not self.dark
             self._style_ttk()
             self.paint(self.root)
