@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.serving import WSGIRequestHandler, make_server
 
-from config import load_config, own_address
+from config import IN_DOCKER, load_config, own_address
 
 # Kept in config.json under "web_server".
 DEFAULTS = {
@@ -47,11 +47,13 @@ def settings(config, window=True):
         values[key] = value if low is None or low <= value <= high else default
     if not window and "network" not in entry:
         values["network"] = True
+    if IN_DOCKER:               # Docker decides who can open it, and at which port
+        values.update(network=True, port=DEFAULTS["port"])
     return SimpleNamespace(**values, window=window)
 
 
 def current():
-    """The settings in force. Another server, such as gunicorn, has none running here."""
+    """The settings in force."""
     return server.settings or settings(load_config(), window=False)
 
 

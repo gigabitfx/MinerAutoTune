@@ -31,7 +31,7 @@ FILE_LIST = "launcher/files.txt"        # tools/make_release.py puts it in the d
 PREVIOUS = "previous version"
 # The user's own, in the program's folder. launcher/download.cs knows them too.
 OWN = ("config.json", "config.json.tmp", "logs", "data")
-# The names that autotune.py and graphs.py give their files.
+# The names that autotune.py and readings.py give their files.
 LOG_FILE = re.compile(r"(miner_log_\d{8}|clock_history)(-\d+)?\.csv", re.I)
 # As in launcher/launcher.cs.
 REMEMBERED = r"Software\Miner AutoTune"

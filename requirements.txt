@@ -1,4 +1,3 @@
 Flask
-gunicorn; sys_platform != "win32"
 pandas
 requests

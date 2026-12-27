@@ -20,6 +20,7 @@ import maintenance
 import miner_type
 import program_update
 import ranges
+import readings
 import startup
 import theme
 import webserver
@@ -3302,12 +3303,7 @@ class BitaxeAutotuningApp:
         self._show_limits(ip, defaults)
         self._color_values(ip, defaults)
         self._ask_range(ip, defaults)
-        self.adjust_graph.add(ip, {
-            "frequency": new_frequency, "core_voltage": new_voltage,
-            "temp": miner_data.get("temp"), "vr_temp": miner_data.get("vrTemp"),
-            "hashrate_1m": read_hashrate(miner_data, config),
-            "power": miner_data.get("power"), "jth": jth, "error_percentage": err,
-            "mode": None if new_goal == "Monitor only" else resolve_tune_mode(config, ip)})
+        self.adjust_graph.add(ip, readings.from_miner(miner_data, config, ip))
 
     def log_message(self, message, level="info"):
         """Logs messages to the UI, ensuring updates run on the main thread."""

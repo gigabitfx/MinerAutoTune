@@ -1,0 +1,44 @@
+manifestVersion: 1
+id: gigabitfx-miner-autotune
+name: Miner AutoTune
+tagline: Tunes your small Bitcoin miners
+icon: https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/icon.png
+category: bitcoin
+version: "1.0.2-test1"
+port: 5021
+description: >-
+  Monitors and tunes small Bitcoin miners on your home network. It finds the best clock speed and
+  voltage for each miner within the temperature and power limits you set, and keeps adjusting
+  while they run.
+
+
+  Works with the Bitaxe Gamma 601 and 602, the NerdQAxe++, and the Avalon Nano 3S with Mujina
+  firmware. Scan Network finds your miners and fills in careful starting values. Nothing is tuned
+  until you tick Enable for a miner under AutoTuner Settings and choose Start Autotuner.
+
+
+  Choose for each miner whether it aims for the highest hashrate or for the least energy per hash.
+  Graphs show clock speed, voltage, temperatures, hashrate, power, efficiency and errors for the
+  last hour, day, week or month.
+
+
+  Warning: this app overclocks hardware. Wrong limits can shorten the life of a miner, damage it,
+  or overload its power supply. Use it at your own risk. Don't run Miner AutoTune or another tuner
+  on a second computer for the same miners: they would undo each other's changes.
+developer: gigabitfx
+website: https://github.com/gigabitfx/MinerAutoTune
+submitter: gigabitfx
+submission: https://github.com/gigabitfx/MinerAutoTune
+repo: https://github.com/gigabitfx/MinerAutoTune
+support: https://github.com/gigabitfx/MinerAutoTune/issues
+gallery:
+  - https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/1.png
+  - https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/2.png
+  - https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/3.png
+releaseNotes: ""
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+storage:
+  dataRoot: data

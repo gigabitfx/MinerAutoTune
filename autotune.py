@@ -62,7 +62,7 @@ _log_moved = {}              # folders the logs were moved out of -> where to
 _log_queue = queue.Queue(maxsize=20000)
 _log_thread = None
 _log_start_lock = threading.Lock()
-HISTORY_FILE = "clock_history.csv"      # written by graphs.py
+HISTORY_FILE = "clock_history.csv"      # written by readings.py
 LOG_FILE = re.compile(r"miner_log_\d{8}(-\d+)?\.csv|" + re.escape(HISTORY_FILE))
 
 
