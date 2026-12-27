@@ -32,7 +32,7 @@ Monitors and tunes small Bitcoin miners on your home network. It finds the best 
 
 ## Install and start
 
-You need Python 3. The program is tested with Python 3.14 on Windows 11.
+You need Python 3. The program is tested with Python 3.14 on Windows 11, and with made-up miners on [Linux](#linux-and-raspberry-pi) and [macOS](#macos).
 
 ### Windows
 
@@ -89,20 +89,110 @@ python main.py
 
 **Start it with Windows:** turn on **Start at Logon** on the **Tuner** page in Settings. It needs the exe. Turn on **Auto Start** as well, so tuning starts by itself.
 
-### Linux, macOS and Raspberry Pi
+### Linux and Raspberry Pi
 
-The window needs Tkinter. On Debian, Ubuntu and Raspberry Pi OS:
+1. Install Python, its window toolkit Tkinter, and what the download needs.
+
+   Debian, Ubuntu and Raspberry Pi OS:
+
+   ```bash
+   sudo apt install python3-venv python3-tk curl unzip
+   ```
+
+   Fedora:
+
+   ```bash
+   sudo dnf install python3 python3-tkinter curl unzip
+   ```
+
+   Arch Linux:
+
+   ```bash
+   sudo pacman -S python tk curl unzip
+   ```
+
+2. Download the latest release into the folder `MinerAutoTune` in your home folder, and install its packages there:
+
+   ```bash
+   mkdir -p ~/MinerAutoTune
+   cd ~/MinerAutoTune
+   curl -LO https://github.com/gigabitfx/MinerAutoTune/releases/latest/download/MinerAutoTune.zip
+   unzip -o MinerAutoTune.zip
+   python3 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
+   ```
+
+3. Start it:
+
+   ```bash
+   cd ~/MinerAutoTune
+   .venv/bin/python main.py
+   ```
+
+**Without a screen,** add `headless` to the last command and open the [web version](#web-version) in a browser. To start it with the computer, use the [systemd steps](#start-it-with-linux).
+
+**Start the window at sign-in:** this makes a file that opens the program when you sign in to the desktop.
 
 ```bash
-sudo apt install python3-tk python3-venv
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-.venv/bin/python main.py
+mkdir -p ~/.config/autostart
+cat > ~/.config/autostart/miner-autotune.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Miner AutoTune
+Path=$HOME/MinerAutoTune
+Exec="$HOME/MinerAutoTune/.venv/bin/python" main.py
+EOF
 ```
 
-On macOS with Homebrew, install `python` and `python-tk` instead of the two `apt` packages. This version of the program hasn't been tested on Linux or macOS.
+### macOS
 
-For a computer without a screen, use the [web version](#web-version).
+1. Install the newest Python with its window toolkit Tkinter. With [Homebrew](https://brew.sh):
+
+   ```bash
+   brew install python python-tk
+   ```
+
+   Without Homebrew, use the installer from [python.org](https://www.python.org/downloads/macos/). It includes Tkinter.
+
+2. Download the latest release into the folder `MinerAutoTune` in your home folder, and install its packages there:
+
+   ```bash
+   mkdir -p ~/MinerAutoTune
+   cd ~/MinerAutoTune
+   curl -LO https://github.com/gigabitfx/MinerAutoTune/releases/latest/download/MinerAutoTune.zip
+   unzip -o MinerAutoTune.zip
+   python3 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
+   ```
+
+3. Start it:
+
+   ```bash
+   cd ~/MinerAutoTune
+   .venv/bin/python main.py
+   ```
+
+If macOS asks whether Terminal or Python may find devices on your local network, choose **Allow**. Otherwise the program can't reach your miners.
+
+**Start it at sign-in:** this makes a file that opens the program in Terminal. Then open **System Settings**, **General**, **Login Items**, and add `start.command` from the `MinerAutoTune` folder with **+**.
+
+```bash
+cat > ~/MinerAutoTune/start.command <<'EOF'
+#!/bin/bash
+cd "$(dirname "$0")"
+exec .venv/bin/python main.py
+EOF
+chmod +x ~/MinerAutoTune/start.command
+```
+
+### Good to know on Linux and macOS
+
+- **Update:** the program doesn't tell you about new versions here. Look at the [releases](https://github.com/gigabitfx/MinerAutoTune/releases/latest) now and then. To update, close the program, run the commands from step 2 again, and start it. Your settings and logs stay.
+- **Uninstall:** delete the `MinerAutoTune` folder, which also holds your settings and logs. If you set up the start at sign-in, also delete `~/.config/autostart/miner-autotune.desktop` on Linux, or the entry under Login Items on a Mac.
+- **Only open it once:** nothing stops a second copy here, and two would undo each other's changes.
+- **Theme:** **System Default** only follows Windows. Choose **Light** or **Dark** on the **Display** page.
+- **Colors in the table** need Tkinter 9. Fedora and current Python for the Mac have it. Ubuntu 24.04, Debian 13 and Arch have 8.6, which shows the table without them.
+- **What is tested:** the steps above ran on Ubuntu 22.04 and 24.04 and on macOS 15, with made-up miners. On Debian 13, Fedora and Arch, only the installation and the start were tried. A Raspberry Pi, real miners, and the start at sign-in haven't been tested.
 
 ## First setup
 
@@ -319,10 +409,10 @@ The [Mujina guide](https://github.com/IxTechCrypto/mujina/blob/main/docs/nano3s-
 The desktop program can run the web page too: see [Web Server page](#web-server-page). This part is about running the program without a window, for example on a Raspberry Pi or a server:
 
 ```bash
-python3 main.py headless
+.venv/bin/python main.py headless
 ```
 
-Then open `http://<address of that computer>:5000` in a browser. Press Ctrl+C in the terminal to stop it.
+On Windows, use `python main.py headless`. Then open `http://<address of that computer>:5000` in a browser. Press Ctrl+C in the terminal to stop it.
 
 > **Warning:** the web page has no password unless you set one. Anyone who can open it can change your miners' settings. Use it only on a home network you trust, and never forward its port to the internet.
 
@@ -332,7 +422,7 @@ The web page has the miner table, the console, the main settings, and Start and 
 
 ### Start it with Linux
 
-Create `/etc/systemd/system/miner-autotune.service`, with your own user name and folder:
+First follow the [steps for Linux](#linux-and-raspberry-pi). Then create `/etc/systemd/system/miner-autotune.service`, with your own user name instead of `pi`:
 
 ```ini
 [Unit]
@@ -356,6 +446,8 @@ Then turn it on:
 sudo systemctl daemon-reload
 sudo systemctl enable --now miner-autotune
 ```
+
+After an update, run `sudo systemctl restart miner-autotune`. To remove the service, run `sudo systemctl disable --now miner-autotune` and delete the file.
 
 ## Docker
 
@@ -383,7 +475,7 @@ The logs are in the `logs` folder, or in the **Log Folder** you chose in Setting
 
 When you choose another folder, the program copies the logs there and only then deletes the old ones. If that fails, the old folder stays in use. A folder on the PC itself works best: a network drive that is off can make the program slow to open.
 
-Run the tools from the project folder:
+Run the tools from the project folder. On Linux and macOS, write `.venv/bin/python` instead of `python`.
 
 | Command | What it does |
 |---|---|
@@ -397,7 +489,10 @@ Run the tools from the project folder:
 
 | Problem | What to do |
 |---|---|
-| The program doesn't open | Open a terminal in the folder and run `python main.py` to see the error. If something is missing, open `Miner AutoTune.exe` and choose **Install**, or run `pip install -r requirements.txt`. |
+| The program doesn't open | Open a terminal in the folder and run `python main.py`, or `.venv/bin/python main.py` on Linux and macOS, to see the error. If something is missing, open `Miner AutoTune.exe` and choose **Install**, or run `pip install -r requirements.txt`. |
+| "No module named 'tkinter'" | Python's window toolkit is missing. Do step 1 for [Linux](#linux-and-raspberry-pi) or [macOS](#macos) again. |
+| "externally-managed-environment" | Linux and Homebrew don't let `pip` change their Python. Use the commands with `.venv` from step 2. |
+| No miner is found or answers on a Mac | Open **System Settings**, **Privacy & Security**, **Local Network**, and turn on the entries for Terminal and Python. |
 | "The download was not found on GitHub" | The project has no release, or isn't public. Download the project yourself if you can open it, and run `launcher\build.cmd` in its folder. |
 | The installation fails | The reason is at the end of the text in the window. Check the internet connection and choose **Try Again**. |
 | "AutoTuner settings are incomplete" | Fill in the clock, voltage and temperature limits on the Miners page. |
@@ -418,7 +513,7 @@ Based on [bitaxe-temp-monitor](https://github.com/andewkuehne/bitaxe-temp-monito
 
 - **Birdman332** (Reddit): GUI management features
 - **AndrewKuehne** (GitHub): web interface and Docker support
-- **Dean Collier**, **~ Kent ~**, **mrv777** and **0x00-debug**: other contributors to the original project
+- **Dean Collier**, <b>~ Kent ~</b>, **mrv777** and **0x00-debug**: other contributors to the original project
 
 Good tools for testing a single miner: [Bitaxe-Hashrate-Benchmark](https://github.com/WhiteyCookie/Bitaxe-Hashrate-Benchmark) by WhiteyCookie, and [its fork](https://github.com/mrv777/bitaxe-hashrate-benchmark) by mrv777.
 
