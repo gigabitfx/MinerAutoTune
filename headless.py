@@ -135,6 +135,7 @@ def _keep_reading():
 def start_readings():
     """Read all miners now and then for the page's graphs, whether they are tuned or not."""
     threading.Thread(target=_keep_reading, daemon=True).start()
+    firmware.start(log_message)          # the table shows versions and updates without tuning too
 
 # --- API Routes ---
 @app.route('/')
