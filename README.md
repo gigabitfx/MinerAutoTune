@@ -96,7 +96,7 @@ python main.py
    Debian, Ubuntu and Raspberry Pi OS:
 
    ```bash
-   sudo apt install python3-venv python3-tk curl unzip
+   sudo apt update && sudo apt install python3-venv python3-tk curl unzip
    ```
 
    Fedora:
@@ -191,8 +191,8 @@ chmod +x ~/MinerAutoTune/start.command
 - **Uninstall:** delete the `MinerAutoTune` folder, which also holds your settings and logs. If you set up the start at sign-in, also delete `~/.config/autostart/miner-autotune.desktop` on Linux, or the entry under Login Items on a Mac.
 - **Only open it once:** nothing stops a second copy here, and two would undo each other's changes.
 - **Theme:** **System Default** only follows Windows. Choose **Light** or **Dark** on the **Display** page.
-- **Colors in the table** need Tkinter 9. Fedora and current Python for the Mac have it. Ubuntu 24.04, Debian 13 and Arch have 8.6, which shows the table without them.
-- **What is tested:** the steps above ran on Ubuntu 22.04 and 24.04 and on macOS 15, with made-up miners. On Debian 13, Fedora and Arch, only the installation and the start were tried. A Raspberry Pi, real miners, and the start at sign-in haven't been tested.
+- **Colors in the table** need Tkinter 9. Fedora and current Python for the Mac have it. Ubuntu up to 26.04, Debian 13 and Arch have 8.6, which shows the table without them.
+- **What is tested:** the steps above ran on Ubuntu 22.04, 24.04 and 26.04 and on macOS 15. On Ubuntu 26.04, that included real miners (finding them, adding them and showing their readings) and the start at sign-in. The other systems only had made-up miners. On Debian 13, Fedora and Arch, only the installation and the start were tried. Tuning real miners from Linux or macOS, a Raspberry Pi, and the start at sign-in on a Mac haven't been tested.
 
 ## First setup
 
