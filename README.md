@@ -36,7 +36,7 @@ You need Python 3. The program is tested with Python 3.14 on Windows 11, and wit
 
 ### Windows
 
-1. Download the exe from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and open it. Its name has the version in it, such as `MinerAutoTune-1.0.exe`.
+1. Download the exe from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and open it. Its name has the version in it, such as `MinerAutoTune-1.0.1.exe`.
 2. Choose the folder for the program, and whether you want a desktop shortcut and a Start menu entry. Then choose **Install**.
 3. From then on, open the program with the shortcut, or with `Miner AutoTune.exe` in that folder. You can delete the file you downloaded.
 
