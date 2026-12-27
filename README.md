@@ -32,11 +32,13 @@ Monitors and tunes small Bitcoin miners on your home network. It finds the best 
 
 ## Install and start
 
-You need Python 3. The program is tested with Python 3.14 on Windows 11, and with made-up miners on [Linux](#linux-and-raspberry-pi) and [macOS](#macos).
+Choose the steps for [Windows](#windows), [Linux and Raspberry Pi](#linux-and-raspberry-pi), [macOS](#macos), [Umbrel](#umbrel) or [Docker](#docker).
+
+Without Umbrel or Docker, you need Python 3. The program is tested with Python 3.14 on Windows 11, and with made-up miners on Linux and macOS.
 
 ### Windows
 
-1. Download the exe from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and open it. Its name has the version in it, such as `MinerAutoTune-1.0.1.exe`.
+1. Download the exe from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and open it. Its name has the version in it, such as `MinerAutoTune-1.0.2.exe`.
 2. Choose the folder for the program, and whether you want a desktop shortcut and a Start menu entry. Then choose **Install**.
 3. From then on, open the program with the shortcut, or with `Miner AutoTune.exe` in that folder. You can delete the file you downloaded.
 
@@ -185,6 +187,29 @@ EOF
 chmod +x ~/MinerAutoTune/start.command
 ```
 
+### Umbrel
+
+1. In umbrelOS, open the **App Store**, choose **...** at the top right, then **Community App Stores**. If you already have such a store, choose **Manage** there.
+2. Paste this address and choose **Add**:
+
+   ```text
+   https://github.com/gigabitfx/MinerAutoTune
+   ```
+
+3. Open the **gigabitfx** store and install **Miner AutoTune**.
+4. Open the app and choose **Scan Network**, then **Local**. Check each miner's limits under **AutoTuner Settings**, tick **Enable**, choose **Save**, then **Start Autotuner**.
+
+It is the [web version](#web-version) of the program, so there is no desktop window.
+
+- **Only one tuner:** don't let the desktop program or another tuner work on the same miners. They would undo each other's changes.
+- **After a restart:** tick **Auto Start** under **Global Settings**, so tuning starts again by itself when the Umbrel or the app restarts.
+- **Password:** the page is behind your Umbrel login. It uses no password of its own.
+- **Update:** Umbrel shows new versions in its App Store. Your settings and logs stay.
+- **Uninstall:** right-click the app and choose **Uninstall**. This also deletes its settings and logs. Your miners keep running with their current settings.
+- **Settings and logs** are in `umbrel/app-data/gigabitfx-miner-autotune/data`. To use the settings of a desktop copy, stop the app, put your `config.json` into `config` there, and start the app.
+- **Time zone:** the first browser that opens the page sets it. You can change it under **Global Settings**.
+- **What is tested:** umbrelOS 2.1.1 on an Intel/AMD computer: installing, updating, restarting, finding five real miners and showing their readings. Tuning was tested with a made-up miner in the same image. A Raspberry Pi with Umbrel and tuning real miners from Umbrel are not tested.
+
 ### Good to know on Linux and macOS
 
 - **Update:** the program doesn't tell you about new versions here. Look at the [releases](https://github.com/gigabitfx/MinerAutoTune/releases/latest) now and then. To update, close the program, run the commands from step 2 again, and start it. Your settings and logs stay.
@@ -195,6 +220,8 @@ chmod +x ~/MinerAutoTune/start.command
 - **What is tested:** the steps above ran on Ubuntu 22.04, 24.04 and 26.04 and on macOS 15. On Ubuntu 26.04, that included real miners (finding them, adding them and showing their readings) and the start at sign-in. The other systems only had made-up miners. On Debian 13, Fedora and Arch, only the installation and the start were tried. Tuning real miners from Linux or macOS, a Raspberry Pi, and the start at sign-in on a Mac haven't been tested.
 
 ## First setup
+
+These steps are for the desktop window. The [web version](#web-version) has its own buttons for them.
 
 1. Choose **Settings**. On the **Miners** page, use **Scan Network** to search for miners, or **Add Miner** to enter an address. **Local** scans your home network, and **Custom** a range you enter. A bar beside the buttons shows how far a scan is. After a scan, a list shows the type of each new miner. Untick the ones you don't want, give the others a nickname, and choose **Add**. A miner that is off can only be added with Add Miner. It is recognized once it answers.
 2. Check the limits of each miner. They are filled in with careful [starting values](#starting-values). If a box is still blank because the program doesn't know the model, fill it in yourself. The table **Suggested ranges by miner type** below the miners shows a range, or a single number for the highest value. Clock, voltage and power are the outer limits of the miners themselves and of public tools, so don't use them as a starting point. Max Temp, Max VR Temp and Max Err % are the highest that public guides and tools advise. A box turns orange when its value is outside the range.
@@ -411,7 +438,14 @@ On Windows, use `python main.py headless`. Then open `http://<address of that co
 
 It uses the options of the [Web Server page](#web-server-page), except **Web Server** itself: without a window, the page always runs. If you never saved any, it opens to your home network on port 5000, without a password. To set them, use the desktop window on any computer and copy the `web_server` part of its `config.json`.
 
-The web page has the miner table, the console, the main settings, and Start and Stop. **Scan Network** and **Add Miner** recognize new miners and fill in their starting values too. A scan adds every miner it finds, and you change the nicknames in the table. The graphs, colors, suggested ranges, Nano 3S switches, Web Server page, Start at Logon and Log Folder are only in the desktop window. To start tuning by itself, set `"auto_start_autotuner": true` in `config.json`.
+The web page has the miner table, the graphs, the console, and Start and Stop:
+
+- **Scan Network** and **Add Miner** recognize new miners and fill in their starting values. A scan adds every miner it finds, switched off. To change a nickname, right-click the miner and choose **Edit Miner**.
+- **AutoTuner Settings** has each miner's limits, its goal, and the three [switches of a Nano 3S](#avalon-nano-3s).
+- **Global Settings** has the main options of the [Tuner page](#tuner-page). Tick **Auto Start** to start tuning by itself when the program starts.
+- **Graphs** work like in the desktop window. Click a miner's name to hide its line. Without a window, the program reads each miner every 30 seconds for them, also while tuning is off.
+
+The table's colors, the suggested ranges, the Web Server page, Start at Logon and Log Folder are only in the desktop window. The page loads its styles from the internet, so the browser needs a connection.
 
 ### Start it with Linux
 
@@ -450,9 +484,13 @@ In the project folder:
 docker compose up -d --build
 ```
 
-Then open `http://<address of that computer>:5000`. The same warning applies: there is no password unless you set one. The address and port come from the Docker files, not from the settings. Open the page with that address, not `localhost`: **Local** under Scan Network uses it to find your home network.
+Then open `http://<address of that computer>:5000`. The same warning applies: there is no password unless you set one. The port comes from `docker-compose.yaml`, not from the settings. Open the page with that address, not `localhost`: **Local** under Scan Network uses it to find your home network.
 
-Settings are kept in the `data` folder and logs in `logs`, so they survive an update. In Docker, tuning doesn't start by itself. Choose **Start Autotuner** on the page after each restart. The Docker files haven't been tested with this version of the program.
+- **Settings** are kept in the `data` folder and logs in `logs`, so they survive an update.
+- **After a restart:** tick **Auto Start** under **Global Settings**, so tuning starts again by itself.
+- **Time zone:** the first browser that opens the page sets it, and you can change it under **Global Settings**. To set it yourself instead, add `TZ` with a name such as `America/Chicago` under `environment` in `docker-compose.yaml`.
+- **Without building it:** the image of each release is `ghcr.io/gigabitfx/miner-autotune`, with the version as its tag, such as `:1.0.2`. It runs on Intel, AMD and 64-bit ARM.
+- **What is tested:** the image with a made-up miner on Intel and ARM: finding it, tuning it, and carrying on after a restart.
 
 | To do this | Run |
 |---|---|
