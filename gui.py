@@ -40,6 +40,28 @@ def resource_path(relative_path):
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
 
+
+def on_right_click(widget, action):
+    """Bind a right-click. On a Mac that can also be Ctrl and a click."""
+    widget.bind("<Button-3>", action)
+    if sys.platform == "darwin":
+        widget.bind("<Control-Button-1>", action)
+        if tk.TkVersion < 8.7:                  # where the right button is number 2
+            widget.bind("<Button-2>", action)
+
+
+def on_wheel(widget, action):
+    """Bind the mouse wheel. Older versions of Tk on Linux report it as buttons 4 and 5."""
+    widget.bind("<MouseWheel>", action, add="+")
+    if tk.TkVersion < 8.7 and widget.tk.call("tk", "windowingsystem") == "x11":
+        widget.bind("<Button-4>", action, add="+")
+        widget.bind("<Button-5>", action, add="+")
+
+
+def wheel_step(event):
+    return -1 if event.delta > 0 or event.num == 4 else 1
+
+
 # Heights of things that used to be in the window, for layouts saved with them.
 OLD_TITLE_HEIGHT = 55
 OLD_BUTTONS_HEIGHT = 101
@@ -224,7 +246,7 @@ class BitaxeAutotuningApp:
         self.tree.bind("<Button-1>", self._on_tree_click, add="+")
         self.tree.bind("<<TreeviewSelect>>", self._update_selection_outline, add="+")
         self.tree.bind("<Configure>", self._update_selection_outline, add="+")
-        self.tree.bind("<MouseWheel>", self._update_selection_outline, add="+")
+        on_wheel(self.tree, self._update_selection_outline)
         # Escape is bound on the window, not the tree: the tree usually doesn't
         # hold keyboard focus, so a tree-level binding would never fire.
         self.root.bind("<Escape>", lambda e: self._clear_selection(), add="+")
@@ -249,7 +271,7 @@ class BitaxeAutotuningApp:
         self.tree_menu.add_command(label="Remove Miner", command=self.remove_selected_miner)
 
         # Bind right-click event to the miner table
-        self.tree.bind("<Button-3>", self.show_tree_menu)
+        on_right_click(self.tree, self.show_tree_menu)
 
         self.log_panes.add(top_frame, stretch="never", minsize=TABLE_MIN_HEIGHT)
 
@@ -584,9 +606,8 @@ class BitaxeAutotuningApp:
             self.show_tree_menu(event)
 
         link.bind("<Button-1>", lambda e: self._open_link(link.url))
-        link.bind("<Button-3>", show_menu)
-        link.bind("<MouseWheel>",
-                  lambda e: self.tree.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        on_right_click(link, show_menu)
+        on_wheel(link, lambda e: self.tree.yview_scroll(wheel_step(e), "units"))
         return link
 
     @staticmethod
@@ -1000,8 +1021,7 @@ class BitaxeAutotuningApp:
                       scrollregion=(0, 0, table.winfo_reqwidth(), height))
         if height > most:
             scrollbar.pack(side=tk.RIGHT, fill=tk.Y, before=canvas)
-            window.bind("<MouseWheel>", lambda event: canvas.yview_scroll(
-                -1 if event.delta > 0 else 1, "units"))
+            on_wheel(window, lambda event: canvas.yview_scroll(wheel_step(event), "units"))
         window.update_idletasks()
         self._show_centered(window, window.winfo_reqwidth(), window.winfo_reqheight())
         rows[0][2].focus_set()
@@ -2943,7 +2963,7 @@ class BitaxeAutotuningApp:
 
         def add_action(label, command):
             button = tk.Button(bar, text=label, command=command, bg="white", fg="black",
-                               activebackground="SystemButtonFace", activeforeground="black",
+                               activebackground=theme.BUTTON, activeforeground="black",
                                relief=tk.FLAT, overrelief=tk.FLAT, bd=0, padx=8, pady=0,
                                highlightthickness=0, takefocus=0)
             button.pack(side=tk.LEFT, fill=tk.Y)

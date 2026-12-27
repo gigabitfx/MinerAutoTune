@@ -91,8 +91,6 @@ python main.py
 
 ### Linux and Raspberry Pi
 
-> **Version 1.0 has no window on Linux:** it stops with `unknown color name "SystemButtonFace"`. The next version fixes this. The web version works.
-
 1. Install Python, its window toolkit Tkinter, and what the download needs.
 
    Debian, Ubuntu and Raspberry Pi OS:
@@ -124,16 +122,27 @@ python main.py
    .venv/bin/pip install -r requirements.txt
    ```
 
-3. Start the web version:
+3. Start it:
 
    ```bash
    cd ~/MinerAutoTune
-   .venv/bin/python main.py headless
+   .venv/bin/python main.py
    ```
 
-   Then open `http://localhost:5000` in a browser, or use the computer's address from another device. The page has no password unless you set one: see [Web version](#web-version).
+**Without a screen,** add `headless` to the last command and open the [web version](#web-version) in a browser. To start it with the computer, use the [systemd steps](#start-it-with-linux).
 
-To start it with the computer, use the [systemd steps](#start-it-with-linux).
+**Start the window at sign-in:** this makes a file that opens the program when you sign in to the desktop.
+
+```bash
+mkdir -p ~/.config/autostart
+cat > ~/.config/autostart/miner-autotune.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=Miner AutoTune
+Path=$HOME/MinerAutoTune
+Exec="$HOME/MinerAutoTune/.venv/bin/python" main.py
+EOF
+```
 
 ### macOS
 
@@ -165,8 +174,6 @@ To start it with the computer, use the [systemd steps](#start-it-with-linux).
 
 If macOS asks whether Terminal or Python may find devices on your local network, choose **Allow**. Otherwise the program can't reach your miners.
 
-**Version 1.0 needs light mode:** if your Mac or the program's theme is dark, some text can't be read. Set the Mac to **Light** under **System Settings**, **Appearance**, and choose **Light** on the program's **Display** page. The next version fixes this.
-
 **Start it at sign-in:** this makes a file that opens the program in Terminal. Then open **System Settings**, **General**, **Login Items**, and add `start.command` from the `MinerAutoTune` folder with **+**.
 
 ```bash
@@ -181,11 +188,11 @@ chmod +x ~/MinerAutoTune/start.command
 ### Good to know on Linux and macOS
 
 - **Update:** the program doesn't tell you about new versions here. Look at the [releases](https://github.com/gigabitfx/MinerAutoTune/releases/latest) now and then. To update, close the program, run the commands from step 2 again, and start it. Your settings and logs stay.
-- **Uninstall:** delete the `MinerAutoTune` folder, which also holds your settings and logs. If you set up the start at sign-in, also delete the systemd service on Linux, or the entry under Login Items on a Mac.
+- **Uninstall:** delete the `MinerAutoTune` folder, which also holds your settings and logs. If you set up the start at sign-in, also delete `~/.config/autostart/miner-autotune.desktop` on Linux, or the entry under Login Items on a Mac.
 - **Only open it once:** nothing stops a second copy here, and two would undo each other's changes.
 - **Theme:** **System Default** only follows Windows. Choose **Light** or **Dark** on the **Display** page.
-- **Colors in the table** need Tkinter 9. Current Python for the Mac has it.
-- **What is tested:** the steps above ran on Ubuntu 22.04 and 24.04 and on macOS 15, with made-up miners. On Debian 13, Fedora and Arch, only the installation and the start were tried. A Raspberry Pi, real miners and the start at sign-in haven't been tested.
+- **Colors in the table** need Tkinter 9. Fedora and current Python for the Mac have it. Ubuntu 24.04, Debian 13 and Arch have 8.6, which shows the table without them.
+- **What is tested:** the steps above ran on Ubuntu 22.04 and 24.04 and on macOS 15, with made-up miners. On Debian 13, Fedora and Arch, only the installation and the start were tried. A Raspberry Pi, real miners, and the start at sign-in haven't been tested.
 
 ## First setup
 
@@ -475,7 +482,6 @@ Run the tools from the project folder. On Linux and macOS, write `.venv/bin/pyth
 | Problem | What to do |
 |---|---|
 | The program doesn't open | Open a terminal in the folder and run `python main.py`, or `.venv/bin/python main.py` on Linux and macOS, to see the error. If something is missing, open `Miner AutoTune.exe` and choose **Install**, or run `pip install -r requirements.txt`. |
-| "unknown color name" on Linux | Version 1.0 has no window on Linux. Use the [web version](#web-version) until the next version. |
 | "No module named 'tkinter'" | Python's window toolkit is missing. Do step 1 for [Linux](#linux-and-raspberry-pi) or [macOS](#macos) again. |
 | "externally-managed-environment" | Linux and Homebrew don't let `pip` change their Python. Use the commands with `.venv` from step 2. |
 | No miner is found or answers on a Mac | Open **System Settings**, **Privacy & Security**, **Local Network**, and turn on the entries for Terminal and Python. |
