@@ -27,6 +27,13 @@ _DARK = {
     "#0055cc": BLUE, "red": "#ff7373", "green": "#66d17f", "orange": "#ffb14a",
     WARNING: "#8a4b12",
 }
+# The colors a widget has by itself have names on Windows. Linux doesn't know those names.
+if sys.platform == "win32":
+    BUTTON, LIST, LIST_TEXT = "SystemButtonFace", "SystemWindow", "SystemWindowText"
+else:
+    BUTTON, LIST, LIST_TEXT = "#ececec", "white", "black"
+    _DARK.update({BUTTON: RAISED, "#d9d9d9": RAISED, "#c3c3c3": LINE, "#a3a3a3": FAINT,
+                  "#ffffff": BACKGROUND, "#000000": TEXT})
 # Heat map colors: degrees below the temperature that turns red, light color, dark
 # color. Values in between are blended.
 _HEAT = ((30, "#8ec5f0", "#1f5686"), (20, "#93d6a0", "#2b6b3d"), (10, "#f5dc6b", "#80690f"),
@@ -68,6 +75,9 @@ class Theme:
         self.dark = self._wanted()
         self.heat_colors = HEAT_COLORS          # the user's own, once they are loaded
         self._ttk_light = ttk.Style(root).theme_use()
+        button = tk.Button(root)
+        self._button_text = button.cget("foreground")
+        button.destroy()
         self._style_ttk()
         root.after(POLL_MS, self._poll)
 
@@ -120,6 +130,9 @@ class Theme:
             self._native(widget, "DarkMode_Explorer" if self.dark else "Explorer")
 
     def _color(self, widget, option, color):
+        if sys.platform == "darwin" and isinstance(widget, tk.Button) and \
+                option in ("foreground", "activeforeground"):
+            return self._button_text            # macOS draws the button in its own colors
         if not self.dark:
             return color
         if isinstance(widget, tk.Entry) and option == "background" and color != WARNING:
@@ -179,12 +192,24 @@ class Theme:
         try:
             listbox = f"{call('ttk::combobox::PopdownWindow', box)}.f.l"
             call(listbox, "configure",
-                 "-background", FIELD if self.dark else "SystemWindow",
-                 "-foreground", TEXT if self.dark else "SystemWindowText")
+                 "-background", FIELD if self.dark else LIST,
+                 "-foreground", TEXT if self.dark else LIST_TEXT)
         except tk.TclError:
             pass
 
     def _title_bar(self, window):
+        if sys.platform == "darwin":
+            # Also for buttons, scrollbars and default text, which macOS draws itself.
+            look = DARK if self.dark else LIGHT
+            older = "darkaqua" if self.dark else "aqua"
+            for command in (("wm", "attributes", window, "-appearance", look),      # Tk 9.1
+                            ("wm", "attributes", window, "-appearance", older),     # Tk 9.0
+                            ("::tk::unsupported::MacWindowStyle", "appearance", window, older)):
+                try:
+                    window.tk.call(*command)
+                    break
+                except tk.TclError:
+                    pass
         if sys.platform != "win32":
             return
         if not getattr(window, "_title_bar_bound", False):
