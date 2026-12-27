@@ -5,7 +5,7 @@ services:
       APP_PORT: 5000
 
   web:
-    image: ghcr.io/gigabitfx/miner-autotune:1.0.2-test1@sha256:7a333307024d6aaa7c8cb88fe7a685c4ef2006bf223486ed5567816f7c2152ff
+    image: ghcr.io/gigabitfx/miner-autotune:1.0.2-test2
     user: "1000:1000"
     init: true
     restart: on-failure
