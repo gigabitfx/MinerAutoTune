@@ -1,1 +1,7 @@
 tests/ export-ignore
+.github/workflows/ export-ignore
+umbrel-app-store.yml export-ignore
+gigabitfx-miner-autotune/ export-ignore
+docs/umbrel/ export-ignore
+# These run on Linux.
+*.sh text eol=lf

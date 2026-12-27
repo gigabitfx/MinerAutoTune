@@ -1,6 +1,7 @@
-from headless import app, _start_autotuning_core
-from config import load_config
+from config import IN_DOCKER, load_config
+import signal
 import sys
+import headless
 import maintenance
 import webserver
 
@@ -10,18 +11,29 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1].lower() == 'headless':
         # Run the Flask web server when specified
         print("Starting Flask web server in headless mode...")
+        try:
+            headless.use_time_zone()
+        except ValueError as error:
+            print(error)
         chosen = webserver.settings(load_config(), window=False)
         # First, so that a second copy of the program doesn't start tuning too.
-        problem = webserver.server.start(app, chosen)
+        problem = webserver.server.start(headless.app, chosen)
         if problem:
             sys.exit(problem)
-        print(f"Open {webserver.server.url} in a browser. Press Ctrl+C to stop.")
+        # Docker and systemd stop a program with this signal. It then ends like with Ctrl+C.
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        if not IN_DOCKER:               # it only knows the container's own address
+            print(f"Open {webserver.server.url} in a browser. Press Ctrl+C to stop.")
         if chosen.network and not chosen.ask_password:
             print("Warning: the page has no password. Anyone on your network can change your "
                   "miners' settings.")
-        if load_config().get("auto_start_autotuner", False):
-            _start_autotuning_core()
-        webserver.server.wait()
+        try:
+            headless.start_readings()
+            if load_config().get("auto_start_autotuner", False):
+                headless._start_autotuning_core()
+            webserver.server.wait()
+        except KeyboardInterrupt:
+            pass
     elif not maintenance.show_open_window():
         # Two copies would tune the same miners. The exe of an older version may not see it.
         # Run the desktop autotuning app by default. Loaded only here: a server

@@ -1,8 +1,11 @@
 import math
+import os
 import threading
+import time
 from collections import deque
 from datetime import datetime
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from flask import Flask, jsonify, render_template, request
 
@@ -11,9 +14,10 @@ from autotune import (VALID_MODES, get_cached_info, get_system_info, monitor_and
 from autotune import stop_autotuning as stop_autotune_logic, announce_stopped
 import firmware
 import miner_type
+import readings
 import webserver
-from config import (add_miner, get_miners, load_config, local_range, remove_miner, save_config,
-                    scan_range)
+from config import (IN_DOCKER, add_miner, get_miners, load_config, local_range, log_directory,
+                    remove_miner, save_config, scan_range)
 from discover import add_miners, advice, find_miners, recognize
 
 # --- Globals ---
@@ -31,9 +35,15 @@ window = None
 # What the page can change. Everything else in config.json stays as it is.
 PAGE_SETTINGS = {"voltage_step", "frequency_step", "monitor_interval", "temp_tolerance",
                  "settle_interval", "min_samples", "flatline_hashrate_repeat_count"}
-PAGE_SWITCHES = {"enforce_safe_pairing", "flatline_detection_enabled"}
+PAGE_SWITCHES = {"enforce_safe_pairing", "flatline_detection_enabled", "auto_start_autotuner"}
 PAGE_MINER_VALUES = {"min_freq", "max_freq", "start_freq", "min_volt", "max_volt", "start_volt",
                      "max_temp", "max_watts", "max_vr_temp"}
+PAGE_OWN_VALUES = {"max_error_percent", "monitor_interval"}     # must be above 0, or blank
+PAGE_NANO_SWITCHES = {"app_autotune", "app_fan", "auto_restart"}
+
+# In Docker the clock runs on UTC. The first browser says what the time zone is, unless
+# TZ was set for the container.
+ASK_TIME_ZONE = IN_DOCKER and not os.environ.get("TZ")
 
 # --- Who may use the page ---
 @app.before_request
@@ -82,12 +92,70 @@ def _list_changed():
     if window:
         window.page_changed_list()
 
+# --- Time zone and graphs, without a window ---
+def use_time_zone(name=None):
+    """Use this time zone, or the saved one. Raises ValueError if there is no such zone."""
+    name = name or load_config().get("time_zone")
+    if not ASK_TIME_ZONE or not name:
+        return
+    try:
+        ZoneInfo(name)
+    except Exception:           # it has several ways of saying no
+        raise ValueError(f"There is no time zone {name!r}.") from None
+    os.environ["TZ"] = name
+    time.tzset()
+
+GRAPH_EVERY = 30                # seconds between readings for the graphs
+graph = readings.Readings()
+
+def _read_for_graph(miner):
+    ip = miner["ip"]
+    try:
+        # The tuner's own reading, if there is one: a miner can't answer many at once.
+        info = get_cached_info(ip, max_age=GRAPH_EVERY - 5) or get_system_info(ip)
+        if isinstance(info, dict):
+            graph.add(ip, readings.from_miner(info, load_config(), ip))
+    except Exception as error:              # one odd answer must not end the graphs
+        print(f"No reading of {ip} for the graphs: {type(error).__name__}: {error}")
+
+def _keep_reading():
+    graph.load(log_directory(load_config()))
+    while True:
+        started = time.monotonic()
+        # Daemon threads, so that a miner that is off can't hold up the end of the program.
+        threads = [threading.Thread(target=_read_for_graph, args=(miner,), daemon=True)
+                   for miner in get_miners()]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        graph.refresh_history()
+        time.sleep(max(1, GRAPH_EVERY - (time.monotonic() - started)))
+
+def start_readings():
+    """Read all miners now and then for the page's graphs, whether they are tuned or not."""
+    threading.Thread(target=_keep_reading, daemon=True).start()
+
 # --- API Routes ---
 @app.route('/')
 def index():
     chosen = webserver.current()
     return render_template('index.html', refresh=chosen.refresh,
-                           allow_changes=chosen.allow_changes)
+                           allow_changes=chosen.allow_changes, values=readings.VALUES,
+                           views=readings.VIEWS,
+                           # Unknown until a browser has said it, which one that may change does.
+                           send_time_zone=ASK_TIME_ZONE and chosen.allow_changes
+                           and not load_config().get("time_zone"),
+                           ask_time_zone=ASK_TIME_ZONE)
+
+@app.route('/api/graph', methods=['GET'])
+def get_graph():
+    source = window.adjust_graph if window else graph
+    chart = source.chart(request.args.get("view"), request.args.get("value"))
+    # The page writes times itself at the pointer, on this computer's clock.
+    offset = datetime.now().astimezone().utcoffset().total_seconds()
+    names = [[miner["ip"], miner.get("nickname")] for miner in get_miners()]
+    return jsonify({**chart.drawing([ip for ip, _ in names]), "names": names, "offset": offset})
 
 @app.route('/api/logs', methods=['GET'])
 def get_logs():
@@ -152,8 +220,10 @@ def get_miner_info(ip):
 
 @app.route('/api/scan/local', methods=['GET'])
 def get_local_range():
-    """The network this page was opened on. In Docker, the program's own is another one."""
-    found = local_range(request.host.split(":")[0]) or local_range()
+    """The home network. In Docker, the program's own address is on another network."""
+    host = os.environ.get("HOST_ADDRESS")       # on Umbrel, see its exports.sh
+    found = local_range(request.host.split(":")[0]) or (
+        local_range(host) if host or not IN_DOCKER else None)
     return jsonify({"start_ip": found[0], "end_ip": found[1]} if found else {})
 
 @app.route('/api/scan', methods=['POST'])
@@ -201,6 +271,14 @@ def update_settings():
     for key in (PAGE_SETTINGS | PAGE_SWITCHES | {"default_tune_mode"}) & new.keys():
         config[key] = new[key]
 
+    zone = new.get("time_zone")
+    if ASK_TIME_ZONE and zone and zone != config.get("time_zone"):
+        try:
+            use_time_zone(zone)
+            config["time_zone"] = zone
+        except ValueError:
+            wrong.append("time_zone")
+
     edited = {miner.get("ip"): miner for miner in new.get("miners", [])}
     for miner in config.get("miners", []):
         values = edited.get(miner["ip"], {})
@@ -209,6 +287,15 @@ def update_settings():
                 miner[key] = values[key]
             else:
                 wrong.append(key)
+        for key in PAGE_OWN_VALUES & values.keys():
+            if values[key] in (None, "") or _is_number(values[key]) and values[key] > 0:
+                miner[key] = values[key]
+            else:
+                wrong.append(key)
+        if miner.get("api") == "mujina":
+            for key in PAGE_NANO_SWITCHES & values.keys():
+                if isinstance(values[key], bool):
+                    miner[key] = values[key]
         if isinstance(values.get("enabled"), bool):
             miner["enabled"] = values["enabled"]
         if values.get("tune_mode") in ("", *VALID_MODES):
@@ -217,7 +304,8 @@ def update_settings():
         return jsonify({"message": "Not saved. Check these values: "
                                    + ", ".join(sorted(set(wrong)))}), 400
     save_config(config)
-    log_message("Global and Autotuner settings updated.", "success")
+    log_message(f"The time zone is {zone}." if new.keys() == {"time_zone"} else
+                "Global and Autotuner settings updated.", "success")
     return jsonify({"message": "Settings updated."})
 
 def _start_autotuning_core():

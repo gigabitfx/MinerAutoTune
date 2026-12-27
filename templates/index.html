@@ -31,6 +31,9 @@
             outline: 2px solid #f59e0b !important;
             border-radius: 4px;
         }
+        #graph { width: 100%; height: 300px; font-size: 12px; }
+        #graph-tip { display: none; position: absolute; z-index: 10; padding: 6px 8px; background-color: #1f2937; border: 1px solid #4b5563; border-radius: 4px; font-size: 12px; white-space: nowrap; pointer-events: none; }
+        #graph-tip td { padding: 1px 10px 1px 0; border: 0; }
         .view-only .change { display: none !important; }
     </style>
 </head>
@@ -77,6 +80,21 @@
         <button id="stop-autotuner-btn" onclick="stopAutotuning()" class="btn bg-red-500 hover:bg-red-600">Stop Autotuner</button>
     </div>
 
+    <!-- Graph -->
+    <div class="flex flex-wrap items-center gap-2 mb-1">
+        <select id="graph-value" onchange="chooseGraph()" aria-label="What the graph shows">
+            {% for value in values %}<option value="{{ value.name }}">{{ value.label }} ({{ value.unit }})</option>
+            {% endfor %}</select>
+        <select id="graph-view" onchange="chooseGraph()" aria-label="How far back the graph goes">
+            {% for view in views %}<option>{{ view.name }}</option>
+            {% endfor %}</select>
+        <div id="graph-legend" class="flex flex-wrap gap-x-4 gap-y-1 text-sm ml-2"></div>
+    </div>
+    <div class="relative mb-4">
+        <svg id="graph" onpointermove="showGraphTip(event)" onpointerdown="showGraphTip(event)" onpointerleave="showGraphTip()"></svg>
+        <div id="graph-tip"></div>
+    </div>
+
     <!-- Log Output -->
     <div class="mt-3 mb-1"><span class="font-bold">Live Miner Status</span></div>
     <div id="status-output" class="w-full p-2 border border-gray-700 rounded"></div>
@@ -115,7 +133,7 @@
     <div id="scan-modal" class="modal"><div class="modal-content"><span class="close" onclick="closeModal('scan-modal')">&times;</span><h2>Scan Network</h2><p><button id="scan-local" onclick="scanLocal()" class="btn">Local</button> <span id="local-range"></span></p><p class="mt-4"><button onclick="document.getElementById('custom-scan').style.display = 'block'" class="btn">Custom</button> A range you enter</p><div id="custom-scan" class="mt-4" style="display:none"><p>Start IP: <input id="start-ip"></p><p>End IP: <input id="end-ip"></p><button onclick="scanCustom()" class="btn mt-4">Start Scan</button></div></div></div>
     <div id="add-miner-modal" class="modal"><div class="modal-content"><span class="close" onclick="closeModal('add-miner-modal')">&times;</span><h2>Add Miner</h2><p>Nickname: <input id="add-nickname"></p><p>IP: <input id="add-ip"></p><button onclick="addMiner()" class="btn mt-4">Add</button></div></div>
     <div id="global-settings-modal" class="modal"><div class="modal-content"><span class="close" onclick="closeModal('global-settings-modal')">&times;</span><h2>Global Settings</h2><div id="global-settings-form"></div><button onclick="saveGlobalSettings()" class="btn mt-4">Save Global</button></div></div>
-    <div id="autotuner-settings-modal" class="modal"><div class="modal-content"><span class="close" onclick="closeModal('autotuner-settings-modal')">&times;</span><h2>Modify AutoTuner Settings</h2><div id="autotuner-settings-form" class="overflow-x-auto max-h-96"></div><div class="flex justify-center mt-4"><button onclick="saveAutotunerSettings()" class="btn">Save</button></div></div></div>
+    <div id="autotuner-settings-modal" class="modal"><div class="modal-content" style="width: 98%; max-width: 1500px; margin-top: 4%"><span class="close" onclick="closeModal('autotuner-settings-modal')">&times;</span><h2>Modify AutoTuner Settings</h2><div id="autotuner-settings-form" class="overflow-x-auto" style="max-height: 65vh"></div><div class="flex justify-center mt-4"><button onclick="saveAutotunerSettings()" class="btn">Save</button></div></div></div>
 
 <script>
     let contextMenuIp = null;
@@ -372,6 +390,218 @@
             }).join('');
             logOutput.scrollTop = logOutput.scrollHeight;
         } catch (error) { /* Already logged in apiCall */ }
+    }
+
+    // --- Graph ---
+    // The server averages the readings (readings.py). This only draws them, like the desktop window.
+    const GRAPH_COLORS = ['#338ced', '#99c400', '#7fd4ff', '#e24d8b', '#ffe93b', '#e76624', '#9887ef', '#c9c9c9'];
+    const GRAPH_GOALS = { max_hash: 'Max Hashrate', efficiency: 'Best Efficiency' };
+    const GRAPH_HEIGHT = 300, GRAPH_TOP = 10, GRAPH_BOTTOM = GRAPH_HEIGHT - 26;
+    const graphHidden = new Set(), graphOrder = new Map();
+    let graphData = null, graphPlot = null, graphRequest = 0;
+
+    function graphColor(ip) { return GRAPH_COLORS[Math.min(graphOrder.get(ip), GRAPH_COLORS.length - 1)]; }
+
+    async function fetchGraph() {
+        const view = document.getElementById('graph-view').value;
+        const value = document.getElementById('graph-value').value;
+        const request = ++graphRequest;
+        try {
+            const data = await apiCall(`/api/graph?view=${view}&value=${value}`);
+            if (request !== graphRequest) return;       // something else was chosen meanwhile
+            graphData = data;
+            data.names.forEach(([ip]) => { if (!graphOrder.has(ip)) graphOrder.set(ip, graphOrder.size); });
+            drawGraph();
+        } catch (error) { /* Already logged in apiCall */ }
+    }
+
+    function chooseGraph() {
+        for (const id of ['graph-view', 'graph-value']) {
+            try { localStorage.setItem(id, document.getElementById(id).value); } catch (e) { /* not allowed */ }
+        }
+        fetchGraph();
+    }
+
+    function toggleGraphMiner(ip) {
+        if (!graphHidden.delete(ip)) graphHidden.add(ip);
+        drawGraph();
+    }
+
+    // A curve through the points that never swings past the values it joins.
+    function smoothCurve(points, spacing = 5) {
+        if (points.length < 3) return points;
+        const slopes = points.slice(1).map((b, i) => (b[1] - points[i][1]) / (b[0] - points[i][0]));
+        const tangents = [slopes[0]];
+        for (let i = 1; i < slopes.length; i++) {
+            const [before, after] = [slopes[i - 1], slopes[i]];
+            tangents.push(before * after <= 0 ? 0 : 2 * before * after / (before + after));
+        }
+        tangents.push(slopes[slopes.length - 1]);
+        const curve = [points[0]];
+        for (let i = 1; i < points.length; i++) {
+            const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]];
+            const width = x1 - x0, steps = Math.max(1, Math.floor(width / spacing));
+            for (let step = 1; step <= steps; step++) {
+                const t = step / steps;
+                curve.push([x0 + t * width,
+                    (2 * t ** 3 - 3 * t ** 2 + 1) * y0 + (3 * t ** 2 - 2 * t ** 3) * y1
+                    + ((t ** 3 - 2 * t ** 2 + t) * tangents[i - 1] + (t ** 3 - t ** 2) * tangents[i]) * width]);
+            }
+        }
+        return curve;
+    }
+
+    // Solid and dashed pieces of a curve, cut exactly where the goal changed.
+    function curvePieces(curve, styles) {
+        let dashed = styles[0][1];
+        for (const [x, style] of styles) if (x <= curve[0][0]) dashed = style;
+        const cuts = styles.filter(([x]) => x > curve[0][0] && x < curve[curve.length - 1][0]);
+        const pieces = [];
+        let piece = [curve[0]];
+        for (let i = 1; i < curve.length; i++) {
+            const [before, after] = [curve[i - 1], curve[i]];
+            while (cuts.length && cuts[0][0] <= after[0]) {
+                const [x, style] = cuts.shift();
+                const share = (x - before[0]) / (after[0] - before[0]);
+                piece.push([x, before[1] + share * (after[1] - before[1])]);
+                pieces.push([piece, dashed]);
+                piece = [piece[piece.length - 1]];
+                dashed = style;
+            }
+            piece.push(after);
+        }
+        pieces.push([piece, dashed]);
+        return pieces.filter(([points]) => points.length > 1);
+    }
+
+    function drawGraph() {
+        const svg = document.getElementById('graph'), data = graphData;
+        const width = svg.clientWidth;
+        if (!data || !width) return;
+        const shown = data.names.filter(([ip]) => !graphHidden.has(ip));
+        drawGraphLegend(data, shown);
+        svg.setAttribute('viewBox', `0 0 ${width} ${GRAPH_HEIGHT}`);
+        const middle = (GRAPH_TOP + GRAPH_BOTTOM) / 2;
+        const values = shown.flatMap(([ip]) => [
+            ...data.miners[ip].lines.flat().map(point => point[1]),
+            ...(data.steps.length || !data.exact ? [] : data.miners[ip].values.map(run => run[2]))]);
+        graphPlot = null;
+        showGraphTip();
+        if (!values.length) {
+            svg.innerHTML = `<text x="${width / 2}" y="${middle}" text-anchor="middle" fill="#9ca3af">No readings yet</text>`;
+            return;
+        }
+
+        // Lines at round numbers, as many as fit.
+        const lowest = Math.min(...values), highest = Math.max(...values);
+        const spare = Math.max(0, data.spread - (highest - lowest)) / 2;
+        let low = lowest - spare, high = highest + spare;
+        if (lowest >= 0 && low < 0) [low, high] = [0, high - low];
+        const room = Math.max(1, Math.floor((GRAPH_BOTTOM - GRAPH_TOP) / 40));
+        let step = 1;
+        for (const size of [-1, 0, 1, 2, 3, 4].flatMap(power => [1, 2, 5].map(size => size * 10 ** power))) {
+            step = size;
+            if ((high - low) / size <= room && (size >= 1 || data.decimals)) break;
+        }
+        const first = Math.floor(low / step), last = Math.ceil(high / step);
+        [low, high] = [first * step, last * step];
+        const ticks = [];
+        for (let n = first; n <= last; n++) ticks.push([n * step, (n * step).toFixed(step >= 1 ? 0 : 1)]);
+
+        const left = Math.max(...ticks.map(([, text]) => text.length)) * 7 + 14, right = width - 14;
+        const x = when => left + (1 - (data.now - when) / data.span) * (right - left);
+        const y = value => GRAPH_BOTTOM - (value - low) / (high - low) * (GRAPH_BOTTOM - GRAPH_TOP);
+        const parts = ticks.map(([value, text]) =>
+            `<line x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}" stroke="#374151"/>` +
+            `<text x="${left - 6}" y="${y(value) + 4}" text-anchor="end" fill="#9ca3af">${text}</text>`);
+        let every = 1;
+        const longest = Math.max(0, ...data.marks.map(mark => mark[2].length)) * 7;
+        const between = data.marks.length > 1 ? x(data.marks[1][0]) - x(data.marks[0][0]) : right;
+        while (between * every < longest + 12) every++;
+        for (const [when, number, text] of data.marks) {
+            if (number % every) continue;
+            const half = text.length * 3.5;
+            parts.push(`<line x1="${x(when)}" x2="${x(when)}" y1="${GRAPH_BOTTOM}" y2="${GRAPH_BOTTOM + 4}" stroke="#9ca3af"/>`,
+                `<text x="${Math.max(half + 2, Math.min(width - half - 2, x(when)))}" y="${GRAPH_BOTTOM + 18}" text-anchor="middle" fill="#9ca3af">${text}</text>`);
+        }
+
+        const marked = new Set(data.marks.map(mark => mark[0]));
+        for (const [ip] of shown) {
+            const { lines, styles } = data.miners[ip], dots = [];
+            const cuts = styles.map(([when, dashed]) => [x(when), dashed]);
+            for (const line of lines) {
+                const points = line.map(([when, value]) => [x(when), y(value)]);
+                if (points.length > 1) {
+                    for (const [piece, dashed] of curvePieces(smoothCurve(points), cuts)) {
+                        parts.push(`<polyline points="${piece.map(p => p.map(n => n.toFixed(1)).join()).join(' ')}" fill="none" stroke="${graphColor(ip)}" stroke-width="2"${dashed ? ' stroke-dasharray="6 4"' : ''}/>`);
+                    }
+                }
+                points.forEach((point, i) => { if (marked.has(line[i][0]) || i === points.length - 1) dots.push(point); });
+            }
+            for (const [cx, cy] of dots) {
+                parts.push(`<circle cx="${cx}" cy="${cy}" r="4" fill="#111827" stroke="${graphColor(ip)}" stroke-width="2"/>`);
+            }
+        }
+        svg.innerHTML = parts.join('') + '<line id="graph-pointer" stroke="#9ca3af" stroke-dasharray="2 2" visibility="hidden"/>';
+        graphPlot = { left, right, x, shown };
+    }
+
+    function drawGraphLegend(data, shown) {
+        const legend = document.getElementById('graph-legend');
+        legend.replaceChildren(...data.names.map(([ip, name]) => {
+            const button = document.createElement('button'), off = graphHidden.has(ip);
+            button.innerHTML = `<span style="display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle;background:${off ? '#6b7280' : graphColor(ip)}"></span>${escapeHTML(name || ip)}`;
+            button.className = off ? 'text-gray-500' : 'text-gray-200';
+            button.title = off ? 'Show this miner' : 'Hide this miner';
+            button.setAttribute('aria-pressed', !off);
+            button.onclick = () => toggleGraphMiner(ip);
+            return button;
+        }));
+        // What the two line styles mean, when both can be seen.
+        if (shown.some(([ip]) => data.miners[ip].styles.some(([, dashed]) => dashed))) {
+            for (const [goal, label] of Object.entries(GRAPH_GOALS)) {
+                const key = document.createElement('span');
+                key.className = 'text-gray-400';
+                key.innerHTML = `<span style="display:inline-block;width:18px;margin-right:5px;vertical-align:middle;border-top:2px ${goal === 'efficiency' ? 'dashed' : 'solid'} #9ca3af"></span>${label}`;
+                legend.appendChild(key);
+            }
+        }
+    }
+
+    // Every shown miner's value at the time under the pointer, its clock or voltage, and its goal.
+    function showGraphTip(event) {
+        const tip = document.getElementById('graph-tip'), line = document.getElementById('graph-pointer');
+        const box = document.getElementById('graph').getBoundingClientRect();
+        const at = event ? event.clientX - box.left : -1;
+        if (!graphPlot || at < graphPlot.left || at > graphPlot.right) {
+            tip.style.display = 'none';
+            if (line) line.setAttribute('visibility', 'hidden');
+            return;
+        }
+        const data = graphData, { left, right, x, shown } = graphPlot;
+        let when = data.now - data.span * (right - at) / (right - left), title;
+        if (data.steps.length) {
+            [when, title] = data.steps.reduce((a, b) => Math.abs(a[0] - when) <= Math.abs(b[0] - when) ? a : b);
+        } else {
+            const d = new Date((when + data.offset) * 1000), hour = d.getUTCHours();
+            title = `${hour % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+        }
+        const rows = shown.map(([ip, name]) => {
+            const found = data.miners[ip].values.findLast(run => run[0] <= when && when <= run[1]);
+            const cells = data.units.map(([unit, decimals], i) =>
+                found && found[2 + i] !== null ? `${found[2 + i].toFixed(decimals)} ${unit}` : '');
+            return `<tr><td><span style="display:inline-block;width:10px;height:3px;margin-right:6px;vertical-align:middle;background:${graphColor(ip)}"></span>${escapeHTML(name || ip)}</td>`
+                + `<td style="text-align:right">${cells[0] || 'no reading'}</td><td style="text-align:right">${cells[1]}</td><td>${found ? GRAPH_GOALS[found[4]] || '' : ''}</td></tr>`;
+        });
+        tip.innerHTML = `<div class="text-gray-400">${title}</div><table>${rows.join('')}</table>`;
+        tip.style.display = 'block';
+        const spot = x(when);
+        for (const [name, value] of [['x1', spot], ['x2', spot], ['y1', GRAPH_TOP], ['y2', GRAPH_BOTTOM], ['visibility', 'visible']]) {
+            line.setAttribute(name, value);
+        }
+        const beside = at + 16 + tip.offsetWidth < box.width ? at + 16 : at - tip.offsetWidth - 16;
+        tip.style.left = `${Math.max(0, beside)}px`;
+        tip.style.top = `${Math.max(0, event.clientY - box.top - tip.offsetHeight / 2)}px`;
     }
 
     // --- Main Buttons ---
@@ -638,6 +868,9 @@
                 <p>Flatline Repeat Count: <input type="number" id="gs-flatline_hashrate_repeat_count" value="${configData.flatline_hashrate_repeat_count || 5}"></p>
                 <label class="flex items-center"><input type="checkbox" id="gs-enforce_safe_pairing" ${configData.enforce_safe_pairing ? 'checked' : ''}> Enforce Safe Tiers</label>
                 <label class="flex items-center"><input type="checkbox" id="gs-flatline_detection_enabled" ${configData.flatline_detection_enabled ? 'checked' : ''}> Enable Flatline Detection</label>
+                <label class="flex items-center"><input type="checkbox" id="gs-auto_start_autotuner" ${configData.auto_start_autotuner ? 'checked' : ''}> Auto Start (start tuning when the program starts)</label>
+                {% if ask_time_zone %}<p>Time Zone: <input id="gs-time_zone" list="time-zones" value="${escapeHTML(configData.time_zone || '')}"></p>
+                <datalist id="time-zones">${Intl.supportedValuesOf('timeZone').map(zone => `<option value="${zone}">`).join('')}</datalist>{% endif %}
                 </div>`;
             openModal('global-settings-modal');
         } catch (error) { /* Already logged */ }
@@ -654,6 +887,8 @@
         configData.flatline_hashrate_repeat_count = parseInt(document.getElementById('gs-flatline_hashrate_repeat_count').value);
         configData.enforce_safe_pairing = document.getElementById('gs-enforce_safe_pairing').checked;
         configData.flatline_detection_enabled = document.getElementById('gs-flatline_detection_enabled').checked;
+        configData.auto_start_autotuner = document.getElementById('gs-auto_start_autotuner').checked;
+        {% if ask_time_zone %}configData.time_zone = document.getElementById('gs-time_zone').value.trim();{% endif %}
         
         try {
             await apiCall('/api/settings', {
@@ -666,6 +901,12 @@
             closeModal('global-settings-modal');
         }
     }
+
+    const NANO_SWITCHES = [
+        ['app_autotune', 'App Tuning', 'Otherwise the miner tunes itself, or not at all'],
+        ['app_fan', 'Fan Control', 'Speeds up the fan when it gets warm. Needs App Tuning'],
+        ['auto_restart', 'Automatic Restart', 'When its chips stay offline'],
+    ];
 
     async function openAutotunerSettings() {
         try {
@@ -686,6 +927,8 @@
                         <th class="p-2">Max Temp</th>
                         <th class="p-2">Max Watts</th>
                         <th class="p-2">Max VR Temp</th>
+                        <th class="p-2">Max Err %</th>
+                        <th class="p-2">Poll Sec</th>
                         <th class="p-2">Goal</th>
                         <th class="p-2">Actions</th>
                     </tr>
@@ -694,15 +937,17 @@
                 tableHTML += `<tr class="border-b border-gray-700">
                     <td class="p-2"><input type="checkbox" id="at-enabled-${i}" ${miner.enabled ? 'checked' : ''}></td>
                     <td class="p-2">${escapeHTML(miner.nickname)} (${miner.ip})</td>
-                    <td class="p-2"><input type="number" id="at-min_freq-${i}" value="${miner.min_freq || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-max_freq-${i}" value="${miner.max_freq || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-start_freq-${i}" value="${miner.start_freq || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-min_volt-${i}" value="${miner.min_volt || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-max_volt-${i}" value="${miner.max_volt || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-start_volt-${i}" value="${miner.start_volt || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-max_temp-${i}" value="${miner.max_temp || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-max_watts-${i}" value="${miner.max_watts || ''}" class="w-20"></td>
-                    <td class="p-2"><input type="number" id="at-max_vr_temp-${i}" value="${miner.max_vr_temp || ''}" class="w-20"></td>
+                    <td class="p-2"><input type="number" id="at-min_freq-${i}" value="${miner.min_freq || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-max_freq-${i}" value="${miner.max_freq || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-start_freq-${i}" value="${miner.start_freq || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-min_volt-${i}" value="${miner.min_volt || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-max_volt-${i}" value="${miner.max_volt || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-start_volt-${i}" value="${miner.start_volt || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-max_temp-${i}" value="${miner.max_temp || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-max_watts-${i}" value="${miner.max_watts || ''}" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-max_vr_temp-${i}" value="${miner.max_vr_temp || ''}" class="w-16" ${miner.api === 'mujina' ? 'disabled title="This miner doesn\'t report it"' : ''}></td>
+                    <td class="p-2"><input type="number" id="at-max_error_percent-${i}" value="${miner.max_error_percent || ''}" min="0" step="any" class="w-16"></td>
+                    <td class="p-2"><input type="number" id="at-monitor_interval-${i}" value="${miner.monitor_interval || ''}" min="1" class="w-16"></td>
                     <td class="p-2">
                         <select id="at-tune_mode-${i}" class="w-32">
                             <option value="" ${!miner.tune_mode ? 'selected' : ''}>Default</option>
@@ -717,6 +962,11 @@
                         </div>
                     </td>
                 </tr>`;
+                if (miner.api === 'mujina') {
+                    tableHTML += `<tr class="border-b border-gray-700"><td></td><td colspan="14" class="p-2"><div class="flex flex-wrap gap-x-6 gap-y-1">
+                        ${NANO_SWITCHES.map(([key, label, help]) => `<label><input type="checkbox" id="at-${key}-${i}" ${miner[key] === true ? 'checked' : ''}> ${label} <span class="text-gray-500">${help}</span></label>`).join('')}
+                    </div></td></tr>`;
+                }
             });
             form.innerHTML = tableHTML + '</tbody></table>';
             openModal('autotuner-settings-modal');
@@ -734,6 +984,8 @@
             max_temp: document.getElementById(`at-max_temp-${index}`).value,
             max_watts: document.getElementById(`at-max_watts-${index}`).value,
             max_vr_temp: document.getElementById(`at-max_vr_temp-${index}`).value,
+            max_error_percent: document.getElementById(`at-max_error_percent-${index}`).value,
+            monitor_interval: document.getElementById(`at-monitor_interval-${index}`).value,
             tune_mode: document.getElementById(`at-tune_mode-${index}`).value,
         };
         logMessage(`Copied settings from row ${index + 1}.`, 'info');
@@ -753,6 +1005,8 @@
         document.getElementById(`at-max_temp-${index}`).value = autotunerClipboard.max_temp;
         document.getElementById(`at-max_watts-${index}`).value = autotunerClipboard.max_watts;
         document.getElementById(`at-max_vr_temp-${index}`).value = autotunerClipboard.max_vr_temp;
+        document.getElementById(`at-max_error_percent-${index}`).value = autotunerClipboard.max_error_percent;
+        document.getElementById(`at-monitor_interval-${index}`).value = autotunerClipboard.monitor_interval;
         document.getElementById(`at-tune_mode-${index}`).value = autotunerClipboard.tune_mode || '';
         logMessage(`Pasted settings to row ${index + 1}.`, 'info');
     }
@@ -770,7 +1024,12 @@
             miner.max_temp = parseInt(document.getElementById(`at-max_temp-${i}`).value) || null;
             miner.max_watts = parseInt(document.getElementById(`at-max_watts-${i}`).value) || null;
             miner.max_vr_temp = parseInt(document.getElementById(`at-max_vr_temp-${i}`).value) || null;
+            miner.max_error_percent = parseFloat(document.getElementById(`at-max_error_percent-${i}`).value) || null;
+            miner.monitor_interval = parseInt(document.getElementById(`at-monitor_interval-${i}`).value) || null;
             miner.tune_mode = document.getElementById(`at-tune_mode-${i}`).value;
+            if (miner.api === 'mujina') {
+                NANO_SWITCHES.forEach(([key]) => { miner[key] = document.getElementById(`at-${key}-${i}`).checked; });
+            }
         });
         
         try {
@@ -786,7 +1045,22 @@
     }
 
     // --- Window Load & Intervals ---
-    window.onload = function() {
+    window.onload = async function() {
+        {% if send_time_zone %}try {
+            await apiCall('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+            });
+        } catch (error) { /* Already logged in apiCall */ }
+        {% endif %}for (const id of ['graph-view', 'graph-value']) {
+            try {
+                const select = document.getElementById(id), saved = localStorage.getItem(id);
+                if ([...select.options].some(option => option.value === saved)) select.value = saved;
+            } catch (e) { /* not allowed */ }
+        }
+        fetchGraph();
+        window.addEventListener('resize', drawGraph);
         unifiedRefresh();
         fetchLogs();
         fetchMinerStatus();
@@ -804,6 +1078,7 @@
         setInterval(fetchMinerStatus, 5000);
         setInterval(showRunning, 5000);
         setInterval(unifiedRefresh, {{ refresh }} * 1000);
+        setInterval(fetchGraph, {{ refresh }} * 1000);
     };
 </script>
 

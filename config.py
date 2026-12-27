@@ -7,6 +7,8 @@ import time
 
 # MINER_CONFIG lets a container keep the settings in a folder of their own.
 CONFIG_FILE = os.environ.get("MINER_CONFIG") or "config.json"
+# Set in the Dockerfile. A container has a network and a clock of its own.
+IN_DOCKER = bool(os.environ.get("MINER_IN_DOCKER"))
 DEFAULT_LOG_DIR = "logs"
 MAX_SCAN = 65536
 
