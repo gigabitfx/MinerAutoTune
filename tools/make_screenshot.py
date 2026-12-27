@@ -4,13 +4,14 @@
     python tools/make_screenshot.py
 
 Windows only. The window has the layout and theme of your own program, as it saved them
-when it was last closed, and shows a day in the graph. Nothing else of your settings and logs
-is used: the miners are made up, and nothing is sent to a real one. The window is on top for
-a few seconds; leave it alone.
+when it was last closed, and shows a day of temperatures in the graph. Nothing else of your
+settings and logs is used: the miners are made up, and nothing is sent to a real one. The
+window is on top for a few seconds; leave it alone.
 """
 import csv
 import ctypes
 import json
+import math
 import os
 import random
 import sys
@@ -25,35 +26,55 @@ FRAME_BOUNDS = 9            # DWMWA_EXTENDED_FRAME_BOUNDS
 # nickname, type, address, goal, clock, voltage, chip and VR temperature, watts, GH/s, error %,
 # firmware and the newest one
 MINERS = (
-    ("desk-1", "Gamma 602 (BM1370)", "192.168.50.21", "max_hash",
-     690, 1156, 63.5, 64, 24.6, 1408, 0.02, "2.15.4", "2.15.4"),
-    ("desk-2", "Gamma 601 (BM1370)", "192.168.50.22", "efficiency",
-     560, 1088, 55.1, 58, 16.2, 1142, 0.31, "2.15.4", "2.15.4"),
-    ("garage-1", "NerdQAxe++ (BM1370)", "192.168.50.23", "max_hash",
-     735, 1174, 62.2, 65, 118.0, 5998, 0.04, "1.1.3", "1.1.4"),
+    ("desk-1", "Gamma 602 (BM1370)", "192.168.50.21", "efficiency",
+     625, 1060, 54.8, 54, 17.9, 1268, 0.9, "2.15.3", "2.15.4"),
+    ("garage-1", "NerdQAxe++ (BM1370)", "192.168.50.23", "efficiency",
+     600, 1100, 53.3, 48, 82.7, 4866, 0.8, "1.1.4", "1.1.4"),
+    ("desk-2", "Gamma 601 (BM1370)", "192.168.50.22", "max_hash",
+     660, 1144, 59.6, 69, 20.5, 1337, 1.61, "2.15.4", "2.15.4"),
     ("garage-2", "NerdQAxe++ Rev 7 (BM1370)", "192.168.50.24", "max_hash",
-     720, 1168, 64.8, 54, 92.4, 5875, 0.92, "1.1.4", "1.1.4"),
+     755, 1142, 66.3, 54, 92.3, 6031, 2.09, "1.1.4", "1.1.4"),
     ("shelf", "Avalon Nano 3S (A3197S)", "192.168.50.25", "max_hash",
-     398, 3678, 73.9, None, 109.2, 5650, 2.4, "5.3.1", "5.3.1"),
+     398, 3678, 72.5, None, 108.2, 5618, 2.5, "6.0.0", "6.0.0"),
 )
 SHUT_OFF = {"192.168.50.23": (80, 80), "192.168.50.24": (72, 70)}      # chip, VR
 RANGES = {"192.168.50.23": ((500, 800), (1050, 1400)),
           "192.168.50.24": ((500, 1000), (1050, 1400))}                # clock, voltage
 # Highest clock, voltage, chip and VR temperature, and watts set for each miner
-LIMITS = {"192.168.50.21": (750, 1200, 66, 75, 30), "192.168.50.22": (690, 1200, 66, 75, 25),
-          "192.168.50.23": (780, 1200, 66, 70, 130), "192.168.50.24": (800, 1250, 66, 70, 130),
+LIMITS = {"192.168.50.21": (750, 1200, 70, 75, 30), "192.168.50.22": (750, 1200, 70, 75, 30),
+          "192.168.50.23": (800, 1200, 68, 70, 130), "192.168.50.24": (800, 1250, 68, 70, 130),
           "192.168.50.25": (428, 3756, 80, "", 112)}
+GRAPH = "temp"              # the value in the graph, see graphs.VALUES
+# Minutes ago, text and level, as the tuner writes them
 CONSOLE = (
-    ("192.168.50.21 -> Tuning objective: maximum hashrate", "info"),
-    ("192.168.50.21 -> Carrying on from 675 MHz / 1150 mV.", "info"),
-    ("192.168.50.22 -> Tuning objective: best efficiency (J/TH)", "info"),
-    ("192.168.50.25 -> App tuning. Power limit 112 W (supply: 140.0 W), max 80\u00b0C.", "info"),
-    ("192.168.50.23 -> Holding at 735 MHz / 1174 mV \u2014 62.2\u00b0C, 5998 GH/s, 19.7 J/TH "
-     "(power-limited).", "success"),
-    ("192.168.50.21 -> 61.8\u00b0C, 4.2\u00b0C headroom. Climbing -> 690 MHz / 1156 mV", "adjust"),
-    ("192.168.50.24 -> 63.0\u00b0C, 3.0\u00b0C headroom. Climbing -> 720 MHz / 1168 mV", "adjust"),
-    ("192.168.50.22 -> Trimming voltage -> 560 MHz / 1088 mV", "adjust"),
+    (31, "192.168.50.23 -> Holding best efficiency: 600 MHz / 1100 mV at 16.98 J/TH.", "success"),
+    (28, "192.168.50.24 -> 65.1\u00b0C, 2.9\u00b0C headroom. Climbing -> 755 MHz / 1142 mV",
+     "success"),
+    (28, "192.168.50.24 -> Applied settings: Voltage = 1142mV, Frequency = 755MHz", "adjust"),
+    (24, "192.168.50.21 -> Frequency search done at 625 MHz (14.21 J/TH). Trimming voltage.",
+     "info"),
+    (24, "192.168.50.21 -> Trimming voltage -> 625 MHz / 1070 mV", "info"),
+    (24, "192.168.50.21 -> Applied settings: Voltage = 1070mV, Frequency = 625MHz", "adjust"),
+    (19, "192.168.50.22 -> Holding at 660 MHz / 1144 mV \u2014 59.2\u00b0C, 1341 GH/s (next step "
+         "failed recently, trying again in 52 min).", "success"),
+    (17, "192.168.50.21 -> Trimming voltage -> 625 MHz / 1060 mV", "info"),
+    (17, "192.168.50.21 -> Applied settings: Voltage = 1060mV, Frequency = 625MHz", "adjust"),
+    (12, "192.168.50.25 -> Holding at 398 MHz / 3678 mV: 5618 GH/s, 72\u00b0C, 108.2 W of 112 W, "
+         "2.5% errors (next step failed recently).", "success"),
+    (8, "192.168.50.21 -> Holding best efficiency: 625 MHz / 1060 mV at 14.12 J/TH.", "success"),
+    (5, "192.168.50.24 -> Holding at 755 MHz / 1142 mV \u2014 66.3\u00b0C, 6031 GH/s, 15.3 J/TH "
+        "(temp-limited).", "success"),
+    (2, "192.168.50.23 -> Holding best efficiency: 600 MHz / 1100 mV at 16.99 J/TH.", "success"),
 )
+
+
+class Clock(datetime):
+    """The console's clock, which can be set back."""
+    back = timedelta()
+
+    @classmethod
+    def now(cls, tz=None):
+        return datetime.now(tz) - cls.back
 
 
 def own_look():
@@ -63,8 +84,8 @@ def own_look():
             saved = json.load(file)
     except (OSError, ValueError):
         saved = {}
-    return {"theme": saved.get("theme", "light"),
-            "ui_layout": saved.get("ui_layout") or {"geometry": "1500x860+60+40"}}
+    layout = saved.get("ui_layout") or {"geometry": "1500x860+60+40"}
+    return {"theme": saved.get("theme", "light"), "ui_layout": {**layout, "graph_value": GRAPH}}
 
 
 def write_settings(folder):
@@ -84,25 +105,39 @@ def write_settings(folder):
 
 
 def write_logs(folder, columns):
-    """A day of made-up readings, for the graph."""
+    """A day of made-up readings, for the graph. Returns the changes of clock and voltage."""
     random.seed(4)
-    now, days = datetime.now(), {}
+    now, days, changes = datetime.now(), {}, []
     for _, kind, ip, goal, clock, volt, temp, vr, watts, hashrate, errors, *_ in MINERS:
         step = 10 if "Nano" in kind else 15
-        current = clock - 4 * step
-        moment = now - timedelta(hours=23)
+        saving = goal == "efficiency"               # starts high and settles lower
+        current = clock + 6 * step if saving else clock - 2 * step
+        moment, room, before = now - timedelta(hours=23), 0, current
         while moment < now:
-            if random.random() < 0.012:
-                current += random.choice((step, step, step, -step))
-                current = max(clock - 4 * step, min(clock + 10, current))
-            if now - moment < timedelta(minutes=8):
+            left = (now - moment).total_seconds() / 3600                # hours
+            if saving and left > 20:
+                if random.random() < 0.06:
+                    current = max(clock, current - step)
+            elif random.random() < 0.012:
+                current += random.choice((step, step, -step))
+                current = max(clock - 2 * step, min(clock, current))
+            if left < 0.7:
                 current = clock
+            if current != before:
+                before = current
+                now_volt = round(volt - (clock - current) * 0.4)
+                changes.append((moment, f"{ip} -> Applied settings: Voltage = {now_volt}mV, "
+                                        f"Frequency = {current}MHz"))
+            # The room gets warmer and cooler, and ends where the table's reading is.
+            room = room * 0.985 + random.gauss(0, 0.16)
+            warmth = (1.6 * math.sin(left / 3.6) + room) * min(1, left / 2)
             share = current / clock
             rate, power = hashrate * share * random.uniform(0.99, 1.01), watts * share ** 1.6
             days.setdefault(moment.strftime("%Y%m%d"), []).append(dict(
                 timestamp=moment.isoformat(timespec="seconds"), ip=ip, mode=goal,
                 frequency=current, core_voltage=round(volt - (clock - current) * 0.4),
-                temp=round(temp - (clock - current) * 0.05, 1), vr_temp=vr or "",
+                temp=round(temp + warmth - (clock - current) * 0.08, 1),
+                vr_temp=round(vr + warmth) if vr else "",
                 power=round(power, 2), hashrate=round(rate, 1), hashrate_1m=round(rate, 1),
                 jth=round(power / rate * 1000, 2), error_percentage=errors))
             moment += timedelta(minutes=2)
@@ -112,6 +147,8 @@ def write_logs(folder, columns):
             writer = csv.DictWriter(file, columns)
             writer.writeheader()
             writer.writerows(sorted(rows, key=lambda row: row["timestamp"]))
+    shown = {text for _, text, _ in CONSOLE}
+    return [change for change in sorted(changes) if change[1] not in shown]
 
 
 def reading(miner):
@@ -158,7 +195,7 @@ def main(folder):
     import gui
     import ranges
 
-    write_logs(folder, autotune.DATA_LOG_COLUMNS)
+    changes = write_logs(folder, autotune.DATA_LOG_COLUMNS)
     readings = {miner[2]: reading(miner) for miner in MINERS}
     gui.get_cached_info = lambda ip, **kwargs: readings[ip]
     gui.get_system_info = readings.get
@@ -186,8 +223,15 @@ def main(folder):
     app.update_miner_display(60)
     app._refresh_links()
     app.clear_adjustments()
-    for text, level in CONSOLE:
+    gui.datetime = Clock
+    now = datetime.now()
+    for moment, text, level in [(moment, text, "adjust") for moment, text in changes] + \
+            [(now - timedelta(minutes=ago, seconds=ago * 7 % 60), text, level)
+             for ago, text, level in CONSOLE]:
+        Clock.back = datetime.now() - moment
         app.log_message(text, level)
+        root.update()
+    Clock.back = timedelta()
     edges = window_edges(root)
     wait(2.5)
     target = os.path.join(PROJECT, "docs", "screenshot.png")
