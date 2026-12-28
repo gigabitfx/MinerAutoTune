@@ -491,7 +491,7 @@ Then open `http://<address of that computer>:5000`. The same warning applies: th
 - **Settings** are kept in the `data` folder and logs in `logs`, so they survive an update.
 - **After a restart:** tick **Auto Start** under **Global Settings**, so tuning starts again by itself.
 - **Time zone:** the first browser that opens the page sets it, and you can change it under **Global Settings**. To set it yourself instead, add `TZ` with a name such as `America/Chicago` under `environment` in `docker-compose.yaml`.
-- **Without building it:** the image of each release is `ghcr.io/gigabitfx/miner-autotune`, with the version as its tag, such as `:1.0.2`. It runs on Intel, AMD and 64-bit ARM.
+- **Without building it:** the image of each release is `ghcr.io/gigabitfx/miner-autotune`, with the version as its tag, such as `:1.0.3`. It runs on Intel, AMD and 64-bit ARM.
 - **What is tested:** the image with a made-up miner on Intel and ARM: finding it, tuning it, and carrying on after a restart.
 
 | To do this | Run |
