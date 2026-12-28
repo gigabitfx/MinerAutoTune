@@ -5,6 +5,9 @@
 
 The exe asks about an update, downloads it, and shows what the first one prints if it
 fails. Nothing here needs a package, because one may be missing at that point.
+
+Only copies installed before 1.0.3 have the exe, and only they are updated and uninstalled
+this way. Its source is in the history of the project, last in 1.0.2.
 """
 import ctypes
 import json
@@ -17,23 +20,23 @@ import sys
 import threading
 import time
 
-import startup
+import minerautotune
 
 if sys.platform == "win32":
     import winreg
     from ctypes import wintypes
 
-NAME = startup.NAME
+NAME = minerautotune.NAME
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 # As set in gui.py; the last is what older versions used.
 TITLE = re.compile(r"Miner AutoTune( \d+(\.\d+)*)?|Bitaxe Multi Autotuner")
 FILE_LIST = "launcher/files.txt"        # tools/make_release.py puts it in the download
 PREVIOUS = "previous version"
-# The user's own, in the program's folder. launcher/download.cs knows them too.
+# The user's own, in the program's folder. The exe knows them too.
 OWN = ("config.json", "config.json.tmp", "logs", "data")
 # The names that autotune.py and readings.py give their files.
 LOG_FILE = re.compile(r"(miner_log_\d{8}|clock_history)(-\d+)?\.csv", re.I)
-# As in launcher/launcher.cs.
+# As in the exe.
 REMEMBERED = r"Software\Miner AutoTune"
 LISTED = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Miner AutoTune"
 STARTING = r"Local\Miner AutoTune Miner AutoTune"       # held while the exe is starting it
@@ -222,16 +225,16 @@ def list_in_windows():
     Only the copy that the exe installed: one that was unpacked by hand can simply be
     deleted by hand.
     """
-    if not startup.available() or not can_uninstall() or \
+    if not minerautotune.has_exe() or not can_uninstall() or \
             not _same(_read(REMEMBERED, "Folder"), FOLDER):
         return
     number = shown_version()
     if _same(_read(LISTED, "InstallLocation"), FOLDER) and _read(LISTED, "DisplayVersion") == number:
         return
     size = sum(os.path.getsize(path) for path in program_files(FOLDER))
-    values = {"DisplayName": NAME, "DisplayVersion": number, "DisplayIcon": startup.EXE,
+    values = {"DisplayName": NAME, "DisplayVersion": number, "DisplayIcon": minerautotune.EXE,
               "Publisher": "gigabitfx", "URLInfoAbout": "https://github.com/gigabitfx/MinerAutoTune",
-              "InstallLocation": FOLDER, "UninstallString": f'"{startup.EXE}" --uninstall',
+              "InstallLocation": FOLDER, "UninstallString": f'"{minerautotune.EXE}" --uninstall',
               "EstimatedSize": size // 1024, "NoModify": 1, "NoRepair": 1}
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, LISTED) as key:
         for name, value in values.items():
@@ -310,11 +313,11 @@ def uninstall(everything, folder=FOLDER):
             raise Problem(f"{path} is open in another program, so nothing was removed. Close "
                           f"that, then try again.\n\n{error}") from None
 
-    for name in startup.SHORTCUT_FOLDERS:
-        for path in startup.shortcuts(name):
+    for name in minerautotune.SHORTCUT_FOLDERS:
+        for path in minerautotune.shortcuts(name):
             _delete(path)
             if name == "Startup":
-                startup.forget_switch(path)
+                minerautotune.forget_switch(path)
     for name in (PREVIOUS, "~update"):
         _delete(os.path.join(folder, name))
     folders = {folder}

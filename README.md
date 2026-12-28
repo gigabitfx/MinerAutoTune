@@ -38,58 +38,46 @@ Without Umbrel or Docker, you need Python 3. The program is tested with Python 3
 
 ### Windows
 
-1. Download the exe from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and open it. Its name has the version in it, such as `MinerAutoTune-1.0.2.exe`.
-2. Choose the folder for the program, and whether you want a desktop shortcut and a Start menu entry. Then choose **Install**.
-3. From then on, open the program with the shortcut, or with `Miner AutoTune.exe` in that folder. You can delete the file you downloaded.
+1. Install Python from [python.org](https://www.python.org/downloads/), if you don't have it. To check, open a terminal and run `python --version`.
+2. Download `MinerAutoTune.zip` from the [latest release](https://github.com/gigabitfx/MinerAutoTune/releases/latest) and unpack it into a folder where it can stay, such as `C:\MinerAutoTune`.
+3. Open that folder in File Explorer, right-click an empty area and choose **Open in Terminal**. Then run:
 
-**If Windows or the browser warns about the exe:** it isn't signed with a paid certificate, so they don't know it.
+   ```powershell
+   python -m pip install -r requirements.txt
+   python minerautotune.py
+   ```
 
-- **Microsoft Edge**, "isn't commonly downloaded": point to the file in the Downloads list and choose **...**, then **Keep**. Then choose the arrow next to **Delete**, and **Keep anyway**.
-- **Windows**, "Windows protected your PC": choose **More info**, then **Run anyway**.
+   The first command downloads the packages the program needs. The second puts a **Miner AutoTune** shortcut on your desktop and opens the program.
 
-**If an antivirus blocks the exe:** new programs without a certificate are sometimes blocked by mistake. Please don't switch your antivirus off for it. Report the file as a [false alarm to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission), and use the way [without the exe](#without-the-exe) in the meantime.
+From then on, open the program with the shortcut. If it is already open, the shortcut brings its window forward instead of opening a second copy.
 
-You can also build the exe yourself, see below.
+**Start it with Windows:** turn on **Start at Logon** on the **Tuner** page in Settings. Turn on **Auto Start** as well, so tuning starts by itself.
 
-The exe downloads the program from the latest release into a new or empty folder, or into one that only holds the settings and logs of a copy you uninstalled. If the program is already in the folder you choose, it uses that. If that copy is older, it offers to [update](#update) it.
+**If you move the folder:** turn **Start at Logon** off first and on again afterwards. Delete the desktop shortcut and run `python minerautotune.py` in the new place.
 
-If Python or a package from `requirements.txt` is missing, the exe asks whether to install it, shows the progress, and then opens the program. It installs nothing without asking. Python comes from [python.org](https://www.python.org/downloads/) through winget, for your Windows account only. If winget isn't on the PC, the exe opens the download page instead.
+**If an antivirus blocks something:** please don't switch it off. Report the file as a [false alarm to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission), and [open an issue](https://github.com/gigabitfx/MinerAutoTune/issues) here.
 
-The exe starts the program with your installed Python. If the program is already open, it brings that window forward instead of opening a second copy.
+Versions before 1.0.3 came with an installer, `Miner AutoTune.exe`. New versions don't, because it isn't signed with a certificate and antivirus programs sometimes blocked it by mistake. If you installed the program with it, nothing changes: your copy keeps its exe, its shortcuts and its updates.
 
 #### Update
 
-The title of the main window shows which version you have. When a new version is out, **Update to** and its number appear in the menu bar, after **Exit**. Choose it, then choose **Update**. You can also download the newest exe and open it: it finds the installed program and offers the same.
+The title of the main window shows which version you have. When a new version is out, **Update to** and its number appear in the menu bar, after **Exit**. The program looks for one on GitHub once a day and sends nothing about you or your miners. In a folder with `.git`, it never offers an update.
 
-- The program stops all monitors, closes, and opens again with the new version. Tuning starts by itself only if **Auto-Start** is on.
-- Your settings, your logs and other files of yours stay as they are.
-- If something goes wrong, the version you had is put back.
-- The replaced files and a copy of your settings are kept in `previous version` in the program's folder, until the next update. To go back, choose **Exit** and copy everything from there into the program's folder. This also brings back the settings from that time.
+1. Choose **Update to**. It opens the download page in your browser. Download `MinerAutoTune.zip`.
+2. Choose **Exit** in the program and wait until it has closed.
+3. Unpack the zip into the program's folder and let Windows replace the files. Your settings and logs aren't in the zip, so they stay.
+4. Open the program again. If it doesn't open, run the two commands from step 3 above again.
 
-The program looks for a new version on GitHub once a day and sends nothing about you or your miners. It installs nothing without asking. In a folder with `.git`, it never offers an update.
+**With the exe of an older version**, **Update to** does all this for you after you choose **Update**. The replaced files and a copy of your settings are kept in `previous version` in the program's folder, until the next update. To go back, choose **Exit** and copy everything from there into the program's folder. This also brings back the settings from that time.
 
 #### Uninstall
 
-Open Windows **Settings**, choose **Apps**, then **Installed apps**. Find **Miner AutoTune**, choose **...**, then **Uninstall**. If the program is open, it stops all monitors and closes first. Your miners keep running with their current settings.
+1. Turn off **Start at Logon** in Settings, then choose **Exit**. Your miners keep running with their current settings.
+2. Delete the desktop shortcut and the program's folder. Your settings and logs are in that folder too: keep `config.json` and `logs` if you want to use them again.
 
-- **Removed:** the program's files, `previous version`, and its shortcuts on the desktop, in the Start menu and for starting at logon.
-- **Kept:** your settings and logs, unless you tick **Also delete my settings and logs**. Other files of yours in the folder always stay. To use your settings again, install into the same folder. Move other files out of it first.
-- **Not touched:** Python and its packages. Uninstalling needs Python, so remove Miner AutoTune first. Then you can uninstall Python from the same Windows list if nothing else needs it.
+**With the exe of an older version:** open Windows **Settings**, choose **Apps**, then **Installed apps**. Find **Miner AutoTune**, choose **...**, then **Uninstall**. It keeps your settings and logs, unless you tick **Also delete my settings and logs**.
 
-The program puts itself in that list when it opens, if the exe installed it. A copy you unpacked yourself isn't listed: turn off **Start at Logon**, close the program and delete its folder.
-
-**Build the exe yourself:** download this project and run `launcher\build.cmd`. It uses the C# compiler that comes with Windows. The exe only installs, downloads and opens the program; `maintenance.py` replaces the files in an update and uninstalls. An exe in the project's folder starts the program from there and downloads nothing.
-
-#### Without the exe
-
-Install Python yourself, download this project, open a terminal in the folder and run:
-
-```powershell
-pip install -r requirements.txt
-python main.py
-```
-
-**Start it with Windows:** turn on **Start at Logon** on the **Tuner** page in Settings. It needs the exe. Turn on **Auto Start** as well, so tuning starts by itself.
+Python and its packages stay installed. You can uninstall Python from the same Windows list if nothing else needs it.
 
 ### Linux and Raspberry Pi
 
@@ -520,19 +508,18 @@ Run the tools from the project folder. On Linux and macOS, write `.venv/bin/pyth
 | `python tools/analyze_log.py --days 2` | Shows which limits held each miner back, and what it reached at each clock. It only reads the logs. |
 | `python tools/collect_stats.py --duration 7200` | Records readings to a separate file for two hours. It never changes a miner. It skips the Nano 3S. |
 | `python -m unittest discover tests` | Tries the tuning on made-up miners, in about a minute. `python tests/compare.py OLD-FOLDER` compares it with an older copy of the program. Not in the zip file of a release. |
-| `python tools/make_release.py` | Makes the exe, with the version in its name, and the zip file for a release from the last commit. It needs Windows and Git, and uploads nothing. With `--tag v1.2-test1`, the exe downloads that test release instead of the latest one. |
+| `python tools/make_release.py` | Makes the zip file for a release from the last commit. It needs Git and uploads nothing. |
 | `python tools/make_screenshot.py` | Makes the picture at the top of this page again, with made-up miners in the layout and theme your program last saved. It needs Windows and `pip install pillow`. |
 
 ## Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| The program doesn't open | Open a terminal in the folder and run `python main.py`, or `.venv/bin/python main.py` on Linux and macOS, to see the error. If something is missing, open `Miner AutoTune.exe` and choose **Install**, or run `pip install -r requirements.txt`. |
+| The program doesn't open | Open a terminal in the folder and run `python main.py`, or `.venv/bin/python main.py` on Linux and macOS, to see the error. If something is missing, run `python -m pip install -r requirements.txt`. |
 | "No module named 'tkinter'" | Python's window toolkit is missing. Do step 1 for [Linux](#linux-and-raspberry-pi) or [macOS](#macos) again. |
 | "externally-managed-environment" | Linux and Homebrew don't let `pip` change their Python. Use the commands with `.venv` from step 2. |
 | No miner is found or answers on a Mac | Open **System Settings**, **Privacy & Security**, **Local Network**, and turn on the entries for Terminal and Python. |
-| "The download was not found on GitHub" | The project has no release, or isn't public. Download the project yourself if you can open it, and run `launcher\build.cmd` in its folder. |
-| The installation fails | The reason is at the end of the text in the window. Check the internet connection and choose **Try Again**. |
+| "python" isn't found, or opens the Microsoft Store | Python isn't installed, or the terminal was opened before you installed it. Do step 1 for [Windows](#windows) and open a new terminal. |
 | "AutoTuner settings are incomplete" | Fill in the clock, voltage and temperature limits on the Miners page. |
 | A miner doesn't climb any further | Check its temperature, VR temperature and power against its limits. The console says why it is holding. |
 | Scan Network doesn't find a miner | It must be on the same network and answer in a browser. With a VPN on, **Local** can show the VPN's addresses. Use **Custom** then. A Nano 3S must run Mujina firmware. You can also add a miner by its IP address. |

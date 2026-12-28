@@ -1,7 +1,9 @@
-"""Opening the program when the user signs in to Windows.
+"""Opens the program, and makes its Windows shortcuts.
 
-A shortcut to the launcher in the Startup folder does that. The shortcut itself is
-the setting, so nothing about it is kept in config.json. Windows only.
+    python minerautotune.py     opens it, and on Windows puts a shortcut on the desktop
+
+A shortcut in the Startup folder opens it when the user signs in to Windows. The shortcut
+itself is that setting, so nothing about it is kept in config.json.
 """
 import glob
 import os
@@ -12,7 +14,12 @@ if sys.platform == "win32":
     import winreg
 
 NAME = "Miner AutoTune"
-EXE = os.path.join(os.path.dirname(os.path.abspath(__file__)), NAME + ".exe")
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+# Only copies that were installed before 1.0.3 have it. It opens the program and updates it.
+EXE = os.path.join(FOLDER, NAME + ".exe")
+MAIN = os.path.join(FOLDER, "main.py")
+ICON = os.path.join(FOLDER, "bitaxe_icon.ico")
+MISSING, NO_TKINTER = 10, 11            # from launcher/check_requirements.py
 # Where the exe and this file put shortcuts: Windows' name for each folder, and its usual place.
 _MENU = (os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs")
 SHORTCUT_FOLDERS = {"Desktop": (os.environ.get("USERPROFILE", ""), "Desktop"),
@@ -22,7 +29,9 @@ APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\
 # Paths come in through the environment, so that no character in them needs escaping.
 CREATE = ("$ErrorActionPreference = 'Stop'; "
           "$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:AUTOTUNE_LINK); "
-          "$link.TargetPath = $env:AUTOTUNE_EXE; "
+          "$link.TargetPath = $env:AUTOTUNE_TARGET; "
+          "$link.Arguments = $env:AUTOTUNE_ARGUMENTS; "
+          "if ($env:AUTOTUNE_ICON) { $link.IconLocation = $env:AUTOTUNE_ICON }; "
           "$link.WorkingDirectory = $env:AUTOTUNE_FOLDER; $link.Save()")
 
 
@@ -30,9 +39,19 @@ def supported():
     return sys.platform == "win32"
 
 
-def available():
-    """The launcher is needed: it makes sure that no second copy opens."""
+def has_exe():
     return supported() and os.path.isfile(EXE)
+
+
+def _python():
+    """The Python that opens no console window, if there is one."""
+    quiet = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    return quiet if supported() and os.path.isfile(quiet) else sys.executable
+
+
+def command():
+    """What opens the program."""
+    return [EXE] if has_exe() else [_python(), MAIN]
 
 
 def _folder(name="Startup"):
@@ -46,7 +65,8 @@ def _folder(name="Startup"):
 
 def shortcuts(name="Startup"):
     """The shortcuts in one of SHORTCUT_FOLDERS that open this copy of the program."""
-    wanted = {EXE.encode(encoding, "replace").lower() for encoding in ("utf-16-le", "mbcs")}
+    wanted = {file.encode(encoding, "replace").lower()
+              for file in (EXE, MAIN) for encoding in ("utf-16-le", "mbcs")}
     found = []
     for path in glob.glob(os.path.join(glob.escape(_folder(name)), "*.lnk")):
         try:
@@ -100,14 +120,39 @@ def _create(path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     powershell = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0",
                               "powershell.exe")
+    target, *arguments = command()
     try:
         result = subprocess.run(
             [powershell, "-NoProfile", "-NonInteractive", "-Command", CREATE],
-            env={**os.environ, "AUTOTUNE_LINK": path, "AUTOTUNE_EXE": EXE,
-                 "AUTOTUNE_FOLDER": os.path.dirname(EXE)},
+            env={**os.environ, "AUTOTUNE_LINK": path, "AUTOTUNE_TARGET": target,
+                 "AUTOTUNE_ARGUMENTS": subprocess.list2cmdline(arguments),
+                 "AUTOTUNE_ICON": ICON if arguments and os.path.isfile(ICON) else "",
+                 "AUTOTUNE_FOLDER": os.path.dirname(MAIN)},
             stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
             creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
         raise OSError("Windows took too long to make the shortcut") from None
     if result.returncode:
         raise OSError(f"Could not make the shortcut {path}")
+
+
+def main():
+    check = subprocess.run([sys.executable, os.path.join(FOLDER, "launcher", "check_requirements.py")],
+                           stdout=subprocess.PIPE, text=True)
+    if check.returncode == NO_TKINTER:
+        sys.exit("Python has no Tkinter, which the window needs. The readme says how to add it.")
+    if check.returncode == MISSING:
+        sys.exit(f"These packages are missing:\n{check.stdout.strip()}\n\nInstall them with:\n"
+                 f'"{sys.executable}" -m pip install -r requirements.txt')
+    if supported():
+        try:
+            if not shortcuts("Desktop"):
+                _create(os.path.join(_folder("Desktop"), NAME + ".lnk"))
+                print(f"There is a shortcut to {NAME} on the desktop now.")
+        except OSError as error:
+            print(error)                # the program opens without it too
+    subprocess.Popen(command(), cwd=FOLDER)
+
+
+if __name__ == "__main__":
+    main()
