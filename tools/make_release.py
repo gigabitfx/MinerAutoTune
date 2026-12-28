@@ -31,14 +31,14 @@ def main():
     if git("status", "--porcelain").strip():
         sys.exit("Commit your changes first: a release is made from the last commit.")
     os.makedirs(OUT, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(git("archive", "--format=zip", "HEAD"))) as committed, \
-            zipfile.ZipFile(os.path.join(OUT, ZIP), "w", zipfile.ZIP_DEFLATED) as release:
-        files = [entry for entry in committed.infolist() if not entry.is_dir()]
-        for entry in files:
-            release.writestr(entry, committed.read(entry), zipfile.ZIP_DEFLATED)
-        names = [entry.filename for entry in files]
-        release.writestr(LIST, "\n".join([*names, *OLD, LIST]) + "\n")
+    with zipfile.ZipFile(io.BytesIO(git("archive", "--format=zip", "HEAD"))) as committed:
         code = committed.read("launcher/launcher.cs").decode("utf-8")
+        files = [(entry, committed.read(entry)) for entry in committed.infolist() if not entry.is_dir()]
+    names = [entry.filename for entry, _ in files]
+    with zipfile.ZipFile(os.path.join(OUT, ZIP), "w", zipfile.ZIP_DEFLATED) as release:
+        for entry, content in files:
+            release.writestr(entry, content, zipfile.ZIP_DEFLATED)
+        release.writestr(LIST, "\n".join([*names, *OLD, LIST]) + "\n")
     version = re.search(r'AssemblyVersion\("(\d+\.\d+(\.[1-9]\d*)?)', code).group(1)
     print(f"Version {version}, commit {git('rev-parse', '--short', 'HEAD').decode().strip()}, "
           f"{len(names)} files, in {OUT}")
