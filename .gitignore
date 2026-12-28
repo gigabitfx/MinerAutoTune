@@ -16,6 +16,6 @@ config.json.tmp
 /logs/
 miner_stats_*.csv
 
-# Built with launcher/build.cmd and tools/make_release.py
+# The exe of copies installed before 1.0.3, and what tools/make_release.py makes
 *.exe
 /release/

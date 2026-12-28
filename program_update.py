@@ -1,18 +1,21 @@
 """Tells the user when a newer version of this program is out.
 
-Only ever looks. "Miner AutoTune.exe --update" asks and downloads it, and maintenance.py
-replaces the files, because the program has to be closed for that. Windows only.
+Only ever looks. In a copy with "Miner AutoTune.exe", that asks and downloads it, and
+maintenance.py replaces the files, because the program has to be closed for that. In one
+without, the download page opens. Windows only.
 """
 import os
 import subprocess
 import time
+import webbrowser
 
 import firmware
 import maintenance
-import startup
+import minerautotune
 from config import load_config
 
 REPO = "gigabitfx/MinerAutoTune"
+PAGE = f"https://github.com/{REPO}/releases/latest"
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 EVERY = 24 * 3600
 
@@ -24,7 +27,7 @@ _updater = None
 
 def supported():
     """Not in a folder with .git: that is somebody's work on the program."""
-    return startup.available() and not os.path.exists(os.path.join(FOLDER, ".git"))
+    return minerautotune.supported() and not os.path.exists(os.path.join(FOLDER, ".git"))
 
 
 def available():
@@ -50,11 +53,16 @@ def check(log):
     if version and version != _announced:
         _announced = version
         log(f"Miner AutoTune {version} is out. Choose Update to {version} in the menu to "
-            "install it. Your settings and logs stay as they are.", "info")
+            f"{'install' if minerautotune.has_exe() else 'download'} it. Your settings and logs "
+            "stay as they are.", "info")
 
 
 def start():
-    """Open the launcher's update window. Raises OSError if that fails."""
+    """Open the exe's update window, or the download page. Raises OSError if that fails."""
     global _updater
+    if not minerautotune.has_exe():
+        if not webbrowser.open(PAGE):
+            raise OSError(f"Open this page yourself: {PAGE}")
+        return
     if available() and (_updater is None or _updater.poll() is not None):
-        _updater = subprocess.Popen([startup.EXE, "--update", available()], cwd=FOLDER)
+        _updater = subprocess.Popen([minerautotune.EXE, "--update", available()], cwd=FOLDER)

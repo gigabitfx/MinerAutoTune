@@ -1,4 +1,6 @@
-"""Finds out which packages the program still needs. Miner AutoTune.exe runs this.
+"""Finds out which packages the program still needs.
+
+minerautotune.py runs this, and so does the exe of older versions.
 
     python check_requirements.py             prints what is missing, one per line
     python check_requirements.py --install   installs requirements.txt
@@ -12,7 +14,7 @@ import subprocess
 import sys
 from importlib import metadata
 
-OK, MISSING, NO_TKINTER = 0, 10, 11     # launcher.cs knows these too
+OK, MISSING, NO_TKINTER = 0, 10, 11     # minerautotune.py knows these too
 FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     "requirements.txt")
 

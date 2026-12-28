@@ -21,7 +21,7 @@ import miner_type
 import program_update
 import ranges
 import readings
-import startup
+import minerautotune
 import theme
 import webserver
 import headless
@@ -108,7 +108,7 @@ def limit_column(column):
 class BitaxeAutotuningApp:
     def __init__(self):
         self.root = tk.Tk()
-        # launcher.cs and maintenance.py look for this title, with or without a version.
+        # The exe of older versions and maintenance.py look for this title, with or without a version.
         self.root.title(f"Miner AutoTune {maintenance.shown_version()}".strip())
         # The stacked panes (table, status, console, adjustments, errors) need
         # real vertical room. Size to the screen rather than a fixed guess, so
@@ -1488,16 +1488,12 @@ class BitaxeAutotuningApp:
         add_row("Flatline Repeat Count:", flatline_entry,
                 "Identical readings in a row that count as frozen")
 
-        logon_var = tk.BooleanVar(value=startup.enabled())
+        logon_var = tk.BooleanVar(value=minerautotune.enabled())
         at_logon = logon_var.get()
-        if startup.supported():
+        if minerautotune.supported():
             box = new_checkbox(logon_var)
             add_row("Start at Logon:", box,
-                    "Opens the program when you sign in to Windows. Tuning also needs Auto Start"
-                    if startup.available() else
-                    "Needs Miner AutoTune.exe. Run launcher\\build.cmd first")
-            if not startup.available():
-                box.config(state=tk.DISABLED)
+                    "Opens the program when you sign in to Windows. Tuning also needs Auto Start")
 
         auto_start_var = tk.BooleanVar(value=bool(config.get("auto_start_autotuner", False)))
         add_row("Auto Start:", new_checkbox(auto_start_var),
@@ -1587,7 +1583,7 @@ class BitaxeAutotuningApp:
                                  "The program no longer opens when you sign in to Windows.",
                                  "success")
 
-        self._in_background(lambda: startup.set_enabled(on), done)
+        self._in_background(lambda: minerautotune.set_enabled(on), done)
 
     def _move_logs(self, folder):
         """Use another folder for the logs and take the existing ones along."""
@@ -3010,7 +3006,7 @@ class BitaxeAutotuningApp:
             pass                    # the program works without it
 
     def update_program(self):
-        """Let the launcher ask and update. It closes this program when it is ready to."""
+        """Let the exe ask and update, which closes this program, or open the download page."""
         try:
             program_update.start()
         except OSError as error:
