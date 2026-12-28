@@ -9,6 +9,7 @@ Monitors and tunes small Bitcoin miners on your home network. It finds the best 
 ## Contents
 
 - [Supported miners](#supported-miners)
+- [Supported platforms](#supported-platforms)
 - [Install and start](#install-and-start)
 - [First setup](#first-setup)
 - [Main window](#main-window)
@@ -30,11 +31,24 @@ Monitors and tunes small Bitcoin miners on your home network. It finds the best 
 | NerdQAxe++, including Rev 7 | Firmware 1.1.3 or newer also reports hardware errors. |
 | Avalon Nano 3S with [Mujina](https://github.com/IxTechCrypto/mujina) firmware | Recognized when you add it, and [set up for you](#avalon-nano-3s). |
 
+## Supported platforms
+
+| Platform | How you use it | What is tested |
+|---|---|---|
+| [Windows](#windows) | Window, web page | Windows 11, tuning real miners. Windows 10 should work, but isn't tested. |
+| [Linux](#linux-and-raspberry-pi) | Window, web page | Ubuntu 22.04, 24.04 and 26.04. On Debian 13, Fedora and Arch, only installing and starting. |
+| [Raspberry Pi](#linux-and-raspberry-pi) | Window, web page | Not tested. The steps for Linux are meant for it too. |
+| [macOS](#macos) | Window, web page | macOS 15, with made-up miners. |
+| [Umbrel](#umbrel) | Web page | umbrelOS 2.1.1 on Intel/AMD, showing real miners. |
+| [Docker](#docker) | Web page | Intel/AMD and 64-bit ARM, with a made-up miner. |
+
+- **Tuning real miners** has only been tested on Windows.
+- **Python 3** is needed on Windows, Linux and macOS. On Windows, the program is tested with Python 3.14.
+- **Only on Windows:** a message about new versions, the **Start at Logon** setting, and the **System Default** theme. Umbrel offers new versions in its own App Store.
+
 ## Install and start
 
 Choose the steps for [Windows](#windows), [Linux and Raspberry Pi](#linux-and-raspberry-pi), [macOS](#macos), [Umbrel](#umbrel) or [Docker](#docker).
-
-Without Umbrel or Docker, you need Python 3. The program is tested with Python 3.14 on Windows 11, and with made-up miners on Linux and macOS.
 
 ### Windows
 
