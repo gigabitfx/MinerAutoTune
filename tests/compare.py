@@ -40,7 +40,7 @@ def measure(folder, kind, entry, goal, hours, seed):
     global tuner
     if tuner is None:
         tuner = simulator.load_tuner(folder)
-    limits = {**entry, "tune_mode": goal, "new_tuning": True}
+    limits = {**entry, "tune_mode": goal}
     return simulator.summary(simulator.run(tuner, kind, limits, hours, folder=folder, seed=seed),
                              limits)
 

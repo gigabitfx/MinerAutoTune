@@ -20,7 +20,7 @@ import chips                             # the same copy as the tuner's
 
 def run(name, goal, hours=12, model=None, **options):
     kind, limits = CASES[name]
-    limits = {**limits, "tune_mode": goal, "new_tuning": True, **options.pop("limits", {})}
+    limits = {**limits, "tune_mode": goal, **options.pop("limits", {})}
     miner = simulator.run(tuner, kind, limits, hours, model=model, **options)
     return miner, limits
 
@@ -119,6 +119,13 @@ class Tuning(unittest.TestCase):
         fine = next(row[0] for row in miner.history if row[8] >= 3652)
         self.assertLess(fine - START, 20 * 60)
         self.assertWithin(miner, limits)
+
+    def test_nano_keeps_away_from_the_error_limit(self):
+        """Else a slightly warmer hour makes it raise the voltage, and then search again."""
+        for most in (3.0, 3.6, 4.0):
+            with self.subTest(most):
+                miner, limits = run("Avalon Nano 3S", "efficiency", limits={"max_error_percent": most})
+                self.assertLess(simulator.summary(miner, limits, 8)["errors"], most * 0.93)
 
     def test_fan_warning(self):
         class Automatic(simulator.Miner):

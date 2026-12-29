@@ -406,7 +406,7 @@ These switches are below the miner on the Miners page. All three start switched 
 
 The switches take effect while tuning is running, or else at the next Start.
 
-With App Tuning on, **Best Efficiency** can lower the hashrate by more than 10%, because this miner uses less energy per hash at a lower clock and voltage. Raise Min Freq to keep more of it.
+With App Tuning on, **Best Efficiency** lowers the clock a lot for a small saving: on the one tested, 16% less hashrate for 4% less energy per hash. Raise Min Freq to keep more of the hashrate.
 
 These are the outer limits, not recommendations:
 

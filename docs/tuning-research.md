@@ -82,6 +82,23 @@ Before, the table for the BM1370 was used for all of them. For a Bitaxe Max, whi
 
 **Avalon Nano 3S.** The one measured was at its power limit 87% of the time, with 2.2 to 3.4% errors on every chip. It needs about 4½ minutes after each change before its readings can be trusted, because they are averages over more than 2 minutes. Best Efficiency gives up more hashrate here than on the other miners.
 
+## Results on real miners
+
+Three miners ran the new tuning for 22 to 48 hours per goal in December 2026, compared with the logs of the week before. Max Undervolt was 80 mV instead of 50. None of them restarted.
+
+| Miner and goal | Good hashrate | J/TH | Errors | Over a limit | Changes per hour |
+|---|---|---|---|---|---|
+| Gamma 602, Max Hashrate | 1424 → 1501 GH/s (+5.4%) | 17.71 → 15.96 (−9.9%) | 0.01 → 1.1% | 0.5 → 0.4% of the time | 11.0 → 4.0 |
+| Gamma 602, Best Efficiency | 1265 → 1257 GH/s | 14.45 → 14.18 (−1.9%) | 1.2 → 1.1% | never | 9.0 → 1.1 |
+| NerdQAxe++ Rev 7, Max Hashrate | 5820 → 5836 GH/s | 15.94 → 15.49 (−2.8%) | not comparable | 3.4 → 0.1% | 6.8 → 2.6 |
+| Avalon Nano 3S, Max Hashrate | 5653 → 5668 GH/s | 19.38 → 19.34 | 2.6 → 2.3% | 0.04 → 0.3% | 1.0 → 1.0 |
+
+- The room was about 1 °C warmer than the week before, so the real gain is slightly larger. The Gamma 601 kept the old tuning and lost 2 to 4% hashrate.
+- The Gamma 602 gained the most: it ran about 80 mV below the usual voltage for its clock.
+- Best Efficiency on the Nano 3S had no useful earlier logs. Compared with its own Max Hashrate, it used 4% less energy per hash (18.52 J/TH) and gave up 16% of its hashrate (4748 GH/s). The simulator had promised twice that saving.
+- The NerdQAxe++ Rev 7 also had no earlier logs of Best Efficiency. At its Min Freq of 700 MHz, it used 3% less energy per hash than in Max Hashrate (15.09 J/TH), with 5% less hashrate.
+- On the Nano 3S, errors change by about 1% over the day. A setting close to Max Err % then has to be left again, so Best Efficiency now only accepts settings below 90% of that limit.
+
 ## Results in the simulator
 
 24 hours, the average of two runs, compared with the tuning before this research.

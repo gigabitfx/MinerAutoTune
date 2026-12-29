@@ -851,25 +851,6 @@ def resolve_tune_mode(config, bitaxe_ip):
     return mode if mode in VALID_MODES else MODE_MAX_HASH
 
 
-def new_efficiency_state(initial_steps, max_undervolt=50):
-    return {
-        "phase": "freq",          # "freq" search first, then a voltage trim
-        "direction": -1,          # search downward first; that's usually where J/TH improves
-        "steps": max(1, int(initial_steps)),
-        # How far below the paired voltage the trim may go. The trim's stop
-        # signal is a drop in reported hashrate, and a chip can start producing
-        # bad shares before that number moves, so the trim is bounded rather
-        # than trusted to notice on its own.
-        "max_undervolt": max(0, int(max_undervolt)),
-        "trim_ref": None,         # voltage the trim measures down from
-        "last_eff": None,
-        "last_setting": None,
-        "best_eff": None,
-        "best_setting": None,
-        "converged_at": None,
-    }
-
-
 # App-driven tuning for Mujina miners. Hashrate and errors are measured over
 # ~131s windows, so a reading is only clean once a full window has passed.
 MUJINA_SETTLE = 270
@@ -941,13 +922,13 @@ def _mujina_limits(config, bitaxe_ip, psu):
         if configured and configured > cap:
             limits["reduced_from"] = configured
     limits["psu_known"] = bool(psu)
-    limits["can_search"] = entry.get("new_tuning") is True
     limits["max_errors"] = resolve_miner_number(config, bitaxe_ip, "max_error_percent", 3.0)
     return limits
 
 
 MUJINA_SEARCH_READINGS = 8   # readings to average before comparing J/TH
 MUJINA_SEARCH_GAIN = 0.004   # the least that counts as better
+MUJINA_SEARCH_ERRORS = 0.9   # most errors of a better setting, as a share of Max Err %
 
 
 def new_mujina_search(wait=0):
@@ -1054,9 +1035,6 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
         return reason
 
     searching = mode != MODE_MAX_HASH
-    if searching and not limits["can_search"]:
-        hold_log("App tuning on this miner only supports Max Hashrate. Holding its settings.", "warning")
-        return ""
 
     def fits(new, measured):
         """Whether the estimated power (clock x voltage squared) stays under the limit."""
@@ -1112,6 +1090,9 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
         search, here = state["search"], (freq, volt)
         jth = power / hash_rate * 1000
         if state["origin"]:
+            if errors > limits["max_errors"] * MUJINA_SEARCH_ERRORS:
+                search["tried"].add(here)       # the next warm hour would push it over
+                return undo(f"{errors:.1f}% errors is too close to the limit")
             if jth > search["best"][1] * (1 - MUJINA_SEARCH_GAIN):
                 search["tried"].add(here)
                 return undo(f"{jth:.2f} J/TH is no better than {search['best'][1]:.2f}")
@@ -1155,7 +1136,7 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
             state["search"]["tried"].add((freq, volt))
             return undo(f"{errors:.1f}% errors")
         raised = (freq, higher_volt)
-        if limits["can_search"] and errors > limits["max_errors"] * 4 and not state["origin"]:
+        if errors > limits["max_errors"] * 4 and not state["origin"]:
             # Far too little, for example after a firmware update. Don't take all day.
             for _ in range(2):
                 further = (freq, mujina.next_volt(raised[1], 1))
@@ -1739,7 +1720,6 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
         return
 
     config = load_config()
-    improved = get_miner_defaults(bitaxe_ip).get("new_tuning") is True
 
     # Flatline detection (thresholds re-read live, below)
     hashrate_history = []
@@ -1787,8 +1767,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
         current_voltage = _clamp(running_at[1], min_volt, max_volt)
         log_callback(f"{bitaxe_ip} -> Carrying on from {current_frequency} MHz / "
                      f"{current_voltage} mV.", "info")
-        if improved or resolve_tune_mode(config, bitaxe_ip) == MODE_EFFICIENCY:
-            undervolt = config.get("max_undervolt_mv", 50)      # trimmed on purpose
+        undervolt = config.get("max_undervolt_mv", 50)          # trimmed on purpose
 
     # With safe pairing on, a start voltage below the paired value for the start
     # frequency just makes the tuner crawl upward one step at a time while the
@@ -1824,11 +1803,8 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
     settle_min_until = time.time() + config.get("settle_min_interval", 60)
 
     def fresh_search():
-        if improved:
-            return new_search_state(config.get("efficiency_probe_steps", 4),
-                                    config.get("efficiency_reprobe_interval", 3600))
-        return new_efficiency_state(config.get("efficiency_probe_steps", 4),
-                                    config.get("max_undervolt_mv", 50))
+        return new_search_state(config.get("efficiency_probe_steps", 4),
+                                config.get("efficiency_reprobe_interval", 3600))
 
     eff_state = fresh_search()
     trim = new_trim_state()
@@ -1872,7 +1848,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
         freq, volt = setting or (current_frequency, current_voltage)
         new_freq, new_volt = propose(freq, volt, steps, tier_list, freqs, min_freq, max_freq,
                                      min_volt, max_volt, frequency_step, voltage_step)
-        if improved and tier_list and new_freq != freq:
+        if tier_list and new_freq != freq:
             new_volt = _clamp(new_volt - saved((freq, volt)), min_volt, max_volt)
         return new_freq, new_volt
 
@@ -2083,7 +2059,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                                                    config.get("monitor_interval", 5)))
             settle_seconds = settle_seconds_for(config)
             min_samples = max(2, config.get("min_samples", 4))
-            if improved and active_mode == MODE_EFFICIENCY:
+            if active_mode == MODE_EFFICIENCY:
                 min_samples = max(min_samples, math.ceil(60 / interval))    # small gains need it
             step_down_cooldown = config.get("step_down_cooldown", 20)
             # Power limiting is optional. Without it the tuner climbs on
@@ -2244,7 +2220,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             # 1. Safety limits. Checked on every poll, in both modes, without
             #    waiting for a measurement window.
             # ---------------------------------------------------------------
-            supply = input_voltage_5v(info) if improved else None
+            supply = input_voltage_5v(info)
             low_input = low_input + 1 if supply and supply < INPUT_VOLTS_LOW else 0
             over_limit = (temp is None or temp > max_temp or vr_temp > max_vr_temp or
                           (power_limited and power_consumption > max_watts) or low_input >= 2)
@@ -2320,8 +2296,8 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             avg_errors = (sum(error_samples) / len(error_samples)) if error_samples else None
             avg_vr = sum(s[4] for s in samples) / len(samples)
             samples.clear()
-            good_hash = (steady_hashrate(good_hashrate(info, avg_hash, avg_errors),
-                                         expected_hashrate, avg_errors) if improved else avg_hash)
+            good_hash = steady_hashrate(good_hashrate(info, avg_hash, avg_errors),
+                                        expected_hashrate, avg_errors)
             avg_jth = efficiency_jth(avg_power, good_hash)
 
             # ---------------------------------------------------------------
@@ -2341,13 +2317,12 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             if not healthy:
                 unhealthy_reason = (f"{round(avg_errors, 2)}% hardware errors" if not errors_ok
                                     else f"{int(avg_hash)}/{int(expected_hashrate)} GH/s")
-                best = eff_state.get("best_setting")
                 saving, trim["before"] = saved(), None
-                if improved and active_mode == MODE_EFFICIENCY and eff_state["best"] and (
+                if active_mode == MODE_EFFICIENCY and eff_state["best"] and (
                         eff_state["best"]["setting"] != (current_frequency, current_voltage)):
                     log_callback(f"{bitaxe_ip} -> Unstable ({unhealthy_reason}).", "warning")
                     search(None, avg_power, good_hash, avg_temp, avg_vr, supply)
-                elif improved and saving > 0:
+                elif saving > 0:
                     # Too little voltage. Give some back, and don't take it again for a while.
                     remember_failed(trim["failed"], saving, now, reprobe_interval)
                     steps = math.ceil(avg_errors / max_error_percent) if avg_errors else 2
@@ -2362,14 +2337,6 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                     apply(new_frequency, _clamp(volt, min_volt, max_volt),
                           f"Unstable ({unhealthy_reason}). Giving back voltage", "warning")
                     eff_state = fresh_search()
-                elif (active_mode == MODE_EFFICIENCY and best
-                        and best != (current_frequency, current_voltage)):
-                    # A probe went too far. Fall back to the best setting that
-                    # was actually measured healthy rather than blindly adding volts.
-                    apply(best[0], best[1],
-                          f"Probe unhealthy ({unhealthy_reason}). "
-                          f"Reverting to best known-good", "warning")
-                    eff_state["converged_at"] = now
                 elif current_voltage < max_volt and avg_power < watt_ceiling:
                     new_voltage = _clamp(current_voltage + voltage_step, min_volt, max_volt)
                     apply(current_frequency, new_voltage,
@@ -2395,59 +2362,10 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             # ---------------------------------------------------------------
             # 4. Objective.
             # ---------------------------------------------------------------
-            if improved and active_mode == MODE_EFFICIENCY:
+            if active_mode == MODE_EFFICIENCY:
                 search(avg_jth, avg_power, good_hash, avg_temp, avg_vr, supply)
-            elif improved:
-                climb(avg_temp, avg_vr, avg_power, good_hash, avg_errors, supply)
-            elif active_mode == MODE_EFFICIENCY:
-                _efficiency_step(
-                    bitaxe_ip, log_callback, apply, eff_state, avg_jth, avg_temp,
-                    current_frequency, current_voltage, tier_list, tier_freqs,
-                    min_freq, max_freq, min_volt, max_volt, frequency_step, voltage_step,
-                    watt_ceiling, avg_power, target_temp, eff_deadband, reprobe_interval,
-                    config.get("efficiency_probe_steps", 4), hold_log, now)
             else:
-                headroom = target_temp - avg_temp
-                if headroom > 0 and avg_power < watt_ceiling and vr_temp < max_vr_temp:
-                    # Proportional climb: big moves while far from the ceiling,
-                    # single tiers once we're close, so it converges without overshooting.
-                    steps = _clamp(int(headroom / 1.5), 1, 8)
-                    ceiling, wait = climb_ceiling(failed, current_frequency, now, max_freq,
-                                                  frequency_step, tier_freqs)
-                    if ceiling > current_frequency:
-                        new_frequency, new_voltage = propose_step_up(
-                            current_frequency, current_voltage, steps, tier_list,
-                            [f for f in tier_freqs if f <= ceiling],
-                            min_freq, max_freq, min_volt, max_volt, frequency_step, voltage_step)
-                        new_frequency = min(new_frequency, ceiling)
-                    if ceiling <= current_frequency < max_freq:
-                        hold_log(f"{bitaxe_ip} -> Holding at {current_frequency} MHz / {current_voltage} mV — "
-                                 f"{round(avg_temp, 1)}°C, {int(avg_hash)} GH/s (next step failed recently, "
-                                 f"trying again in {max(1, round(wait / 60))} min).")
-                    elif ceiling <= current_frequency:
-                        log_callback(f"{bitaxe_ip} -> {round(avg_temp, 1)}°C with "
-                                     f"{round(headroom, 1)}°C of headroom, but already at max settings "
-                                     f"({current_frequency} MHz / {current_voltage} mV).", "info")
-                    elif not apply(new_frequency, new_voltage,
-                                 f"{round(avg_temp, 1)}°C, {round(headroom, 1)}°C headroom. Climbing",
-                                 "success"):
-                        log_callback(f"{bitaxe_ip} -> {round(avg_temp, 1)}°C with "
-                                     f"{round(headroom, 1)}°C of headroom, but already at max settings "
-                                     f"({current_frequency} MHz / {current_voltage} mV).", "info")
-                else:
-                    if power_limited and avg_power >= watt_ceiling:
-                        limiter = f"power, {round(avg_power, 1)}W of {max_watts}W"
-                    elif vr_temp >= max_vr_temp:
-                        # Worth calling out separately: a VR limit set at or below
-                        # where the board idles pins the tuner in place — it can
-                        # neither climb nor (being not strictly over) back off.
-                        limiter = f"VR temp, {vr_temp}°C vs max_vr_temp {max_vr_temp}"
-                    else:
-                        limiter = "temp"
-                    hold_log(f"{bitaxe_ip} -> Holding at {current_frequency} MHz / {current_voltage} mV — "
-                             f"{round(avg_temp, 1)}°C, {int(avg_hash)} GH/s"
-                             f"{f', {round(avg_jth, 1)} J/TH' if avg_jth else ''} "
-                             f"({limiter}-limited).")
+                climb(avg_temp, avg_vr, avg_power, good_hash, avg_errors, supply)
 
             stop_event.wait(interval)
 
@@ -2456,144 +2374,6 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             stop_event.wait(max(1, interval))
 
     log_callback(f"{bitaxe_ip} -> Autotuning stopped.", "warning")
-
-
-def _efficiency_step(bitaxe_ip, log_callback, apply, eff_state, avg_jth, avg_temp,
-                     current_frequency, current_voltage, tier_list, tier_freqs,
-                     min_freq, max_freq, min_volt, max_volt, frequency_step, voltage_step,
-                     watt_ceiling, avg_power, target_temp, deadband, reprobe_interval,
-                     initial_steps, hold_log, now):
-    """One iteration of a hill climb that minimises J/TH, in two phases.
-
-    Phase 1 ("freq") walks the frequency axis coarse-to-fine: probe, compare
-    J/TH with the previous measurement, keep going while it improves; when it
-    stops improving, fall back to the best setting, reverse, and halve the step.
-
-    Phase 2 ("volt") then trims voltage down one step at a time at that
-    frequency, which is where most of the remaining efficiency hides — the
-    paired voltage is a safe guess, not this chip's minimum. It stops at the
-    first step that doesn't help, or that costs hashrate.
-
-    After both phases the miner holds until the next re-probe.
-    """
-    if avg_jth is None:
-        return
-
-    setting = (current_frequency, current_voltage)
-
-    # Track the best setting seen this search.
-    if eff_state["best_eff"] is None or avg_jth < eff_state["best_eff"]:
-        eff_state["best_eff"] = avg_jth
-        eff_state["best_setting"] = setting
-
-    # Converged: hold until it's time to re-probe (ambient drifts, so the
-    # optimum moves over hours).
-    if eff_state["converged_at"] is not None:
-        if now - eff_state["converged_at"] >= reprobe_interval:
-            log_callback(f"{bitaxe_ip} -> Re-probing efficiency curve.", "info")
-            eff_state.update(new_efficiency_state(initial_steps, eff_state.get("max_undervolt", 50)))
-        else:
-            hold_log(f"{bitaxe_ip} -> Holding best efficiency: {current_frequency} MHz / "
-                     f"{current_voltage} mV at {round(avg_jth, 2)} J/TH.")
-        return
-
-    probe_args = (eff_state, tier_list, tier_freqs, min_freq, max_freq,
-                  min_volt, max_volt, frequency_step, voltage_step,
-                  watt_ceiling, avg_power, avg_temp, target_temp)
-
-    previous_eff = eff_state["last_eff"]
-    eff_state["last_eff"] = avg_jth
-    eff_state["last_setting"] = setting
-
-    # First measurement of this phase: nothing to compare against yet.
-    if previous_eff is None:
-        new_frequency, new_voltage = _probe(current_frequency, current_voltage, *probe_args)
-        if not apply(new_frequency, new_voltage, f"Baseline {round(avg_jth, 2)} J/TH. Probing"):
-            _advance(bitaxe_ip, log_callback, apply, eff_state, avg_jth, probe_args)
-        return
-
-    improvement = (previous_eff - avg_jth) / previous_eff
-
-    if improvement > deadband:
-        # Better. Keep moving the same way.
-        new_frequency, new_voltage = _probe(current_frequency, current_voltage, *probe_args)
-        if not apply(new_frequency, new_voltage,
-                     f"{round(avg_jth, 2)} J/TH ({round(improvement * 100, 1)}% better). Continuing"):
-            _advance(bitaxe_ip, log_callback, apply, eff_state, avg_jth, probe_args)
-        return
-
-    # No better (worse, or inside the noise deadband).
-    if eff_state["phase"] == "freq" and eff_state["steps"] > 1:
-        # Refine: back to the best setting, reverse, halve the step size.
-        best_freq, best_volt = eff_state["best_setting"]
-        eff_state["direction"] *= -1
-        eff_state["steps"] = max(1, eff_state["steps"] // 2)
-        eff_state["last_eff"] = None  # re-baseline at the finer step size
-        if not apply(best_freq, best_volt,
-                     f"{round(avg_jth, 2)} J/TH is no better. Refining around best "
-                     f"({round(eff_state['best_eff'], 2)} J/TH)", "info"):
-            # Already sitting at the best setting, so its measurement still
-            # stands as the baseline: probe straight away instead of idling.
-            eff_state["last_eff"] = eff_state["best_eff"]
-            new_frequency, new_voltage = _probe(best_freq, best_volt, *probe_args)
-            if not apply(new_frequency, new_voltage,
-                         f"Refining around best ({round(eff_state['best_eff'], 2)} J/TH)", "info"):
-                _advance(bitaxe_ip, log_callback, apply, eff_state, avg_jth, probe_args)
-        return
-
-    _advance(bitaxe_ip, log_callback, apply, eff_state, avg_jth, probe_args)
-
-
-def _probe(freq, volt, eff_state, tier_list, tier_freqs,
-           min_freq, max_freq, min_volt, max_volt, frequency_step, voltage_step,
-           watt_ceiling, avg_power, avg_temp, target_temp):
-    """Next candidate setting for the search's current phase and direction."""
-    if eff_state["phase"] == "volt":
-        # Voltage trim: only ever downward, frequency held, and never further
-        # below the paired voltage than max_undervolt allows.
-        reference = eff_state.get("trim_ref")
-        if reference is None:
-            reference = get_tier_voltage_for_freq(freq, tier_list) if tier_list else volt
-        floor = max(min_volt, reference - eff_state.get("max_undervolt", 50))
-        return freq, max(floor, volt - voltage_step)
-
-    steps = eff_state["steps"]
-    if eff_state["direction"] > 0:
-        # Never probe upward into a thermal or power limit.
-        if avg_power >= watt_ceiling or avg_temp >= target_temp:
-            return freq, volt
-        return propose_step_up(freq, volt, steps, tier_list, tier_freqs,
-                               min_freq, max_freq, min_volt, max_volt,
-                               frequency_step, voltage_step)
-    return propose_step_down(freq, volt, steps, tier_list, tier_freqs,
-                             min_freq, max_freq, min_volt, max_volt,
-                             frequency_step, voltage_step)
-
-
-def _advance(bitaxe_ip, log_callback, apply, eff_state, avg_jth, probe_args):
-    """Finish the current phase: move on to the voltage trim, or converge."""
-    best_freq, best_volt = eff_state["best_setting"]
-
-    if eff_state["phase"] == "freq":
-        eff_state["phase"] = "volt"
-        eff_state["steps"] = 1
-        eff_state["direction"] = -1
-        eff_state["trim_ref"] = best_volt  # trim measures down from here
-        eff_state["last_eff"] = None  # re-baseline before trimming voltage
-        log_callback(f"{bitaxe_ip} -> Frequency search done at {best_freq} MHz "
-                     f"({round(eff_state['best_eff'], 2)} J/TH). Trimming voltage.", "info")
-        if not apply(best_freq, best_volt, "Returning to best before voltage trim", "info"):
-            # Already at the best setting, so its measurement is still valid as
-            # the baseline: drop a voltage step now rather than waiting a window.
-            eff_state["last_eff"] = eff_state["best_eff"]
-            new_frequency, new_voltage = _probe(best_freq, best_volt, *probe_args)
-            apply(new_frequency, new_voltage, "Trimming voltage", "info")
-        return
-
-    apply(best_freq, best_volt, f"{round(avg_jth, 2)} J/TH is no better. Settling on best", "info")
-    eff_state["converged_at"] = time.time()
-    log_callback(f"{bitaxe_ip} -> Efficiency search converged: {best_freq} MHz / {best_volt} mV "
-                 f"at {round(eff_state['best_eff'], 2)} J/TH.", "success")
 
 
 def stop_autotuning(bitaxe_ip=None):
