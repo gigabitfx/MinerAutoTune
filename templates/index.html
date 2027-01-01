@@ -91,7 +91,7 @@
     <!-- Graph -->
     <div class="flex flex-wrap items-center gap-2 mb-1">
         <select id="graph-value" onchange="chooseGraph()" aria-label="What the graph shows">
-            {% for value in values %}<option value="{{ value.name }}">{{ value.label }} ({{ value.unit }})</option>
+            {% for value in values %}<option value="{{ value.name }}">{{ value.label }}{% if value.unit != "GH/s" %} ({{ value.unit }}){% endif %}</option>
             {% endfor %}</select>
         <select id="graph-view" onchange="chooseGraph()" aria-label="How far back the graph goes">
             {% for view in views %}<option>{{ view.name }}</option>
@@ -330,7 +330,7 @@
                     cells[4].textContent = liveData.coreVoltage || '-';
                     cells[5].textContent = liveData.temp ? `${liveData.temp.toFixed(1)}°C` : '-';
                     cells[6].textContent = liveData.vrTemp ? `${liveData.vrTemp.toFixed(1)}°C` : '-';
-                    cells[7].textContent = liveData.hashRate ? `${liveData.hashRate.toFixed(2)} GH/s` : '-';
+                    cells[7].textContent = liveData.hashRate ? hashrateText(liveData.hashRate) : '-';
                     cells[8].textContent = liveData.power ? `${liveData.power.toFixed(2)} W` : '-';
                     if (cells[9]) cells[9].textContent = efficiencyJTH(liveData);
                     showLink(cells[10], liveData.firmware || '-', liveData.firmware_link, newVersion(liveData.firmware));
@@ -355,17 +355,23 @@
         }
     }
     
+    // The same as hashrate_text() in autotune.py
+    function hashrateText(ghs, decimals = 2) {
+        return Number(ghs.toFixed(decimals)) >= 1000
+            ? `${(ghs / 1000).toFixed(2)} TH/s` : `${ghs.toFixed(decimals)} GH/s`;
+    }
+
     // The same as in the desktop window, see totals() in readings.py
     function showTotals(miners, liveData) {
         const enabled = miners.filter(miner => miner.enabled).length;
         const live = liveData.filter((data, index) => data && miners[index].enabled);
-        const sum = (key, unit) => live.length
-            ? `${live.reduce((total, data) => total + (data[key] || 0), 0).toFixed(2)} ${unit}` : '-';
+        const sum = (key, text) => live.length
+            ? text(live.reduce((total, data) => total + (data[key] || 0), 0)) : '-';
         const cells = document.getElementById('totals-row').cells;
         cells[0].textContent = `${miners.length} miner${miners.length === 1 ? '' : 's'}`;
         cells[1].textContent = `${enabled} enabled`;
-        cells[3].textContent = sum('hashRate', 'GH/s');
-        cells[4].textContent = sum('power', 'W');
+        cells[3].textContent = sum('hashRate', hashrateText);
+        cells[4].textContent = sum('power', watts => `${watts.toFixed(2)} W`);
     }
 
     async function fetchMinerStatus() {
@@ -527,8 +533,13 @@
         }
         const first = Math.floor(low / step), last = Math.ceil(high / step);
         [low, high] = [first * step, last * step];
+        let size = 1, decimals = step >= 1 ? 0 : 1;
+        if (data.units[0][0] === 'GH/s') {
+            if (highest >= 1000) [size, decimals] = [1000, (String(step / 1000).split('.')[1] || '').length];
+            document.querySelector('#graph-value option[value="hashrate"]').textContent = `Hash Rate (${size > 1 ? 'TH/s' : 'GH/s'})`;
+        }
         const ticks = [];
-        for (let n = first; n <= last; n++) ticks.push([n * step, (n * step).toFixed(step >= 1 ? 0 : 1)]);
+        for (let n = first; n <= last; n++) ticks.push([n * step, (n * step / size).toFixed(decimals)]);
 
         const left = Math.max(...ticks.map(([, text]) => text.length)) * 7 + 14, right = width - 14;
         const x = when => left + (1 - (data.now - when) / data.span) * (right - left);
@@ -611,7 +622,8 @@
         const rows = shown.map(([ip, name]) => {
             const found = data.miners[ip].values.findLast(run => run[0] <= when && when <= run[1]);
             const cells = data.units.map(([unit, decimals], i) =>
-                found && found[2 + i] !== null ? `${found[2 + i].toFixed(decimals)} ${unit}` : '');
+                found && found[2 + i] !== null ? (unit === 'GH/s' ? hashrateText(found[2 + i], decimals)
+                    : `${found[2 + i].toFixed(decimals)} ${unit}`) : '');
             return `<tr><td><span style="display:inline-block;width:10px;height:3px;margin-right:6px;vertical-align:middle;background:${graphColor(ip)}"></span>${escapeHTML(name || ip)}</td>`
                 + `<td style="text-align:right">${cells[0] || 'no reading'}</td><td style="text-align:right">${cells[1]}</td><td>${found ? GRAPH_GOALS[found[4]] || '' : ''}</td></tr>`;
         });
@@ -823,7 +835,7 @@
             cells[4].textContent = data.coreVoltage || '-';
             cells[5].textContent = data.temp ? `${data.temp.toFixed(1)}°C` : '-';
             cells[6].textContent = data.vrTemp ? `${data.vrTemp.toFixed(1)}°C` : '-';
-            cells[7].textContent = data.hashRate ? `${data.hashRate.toFixed(2)} GH/s` : '-';
+            cells[7].textContent = data.hashRate ? hashrateText(data.hashRate) : '-';
             cells[8].textContent = data.power ? `${data.power.toFixed(2)} W` : '-';
             if (cells[9]) cells[9].textContent = efficiencyJTH(data);
             showLink(cells[10], data.firmware || '-', data.firmware_link, newVersion(data.firmware));

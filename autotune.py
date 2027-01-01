@@ -548,6 +548,26 @@ def _clamp(value, low, high):
     return max(low, min(high, value))
 
 
+def hashrate_text(ghs, decimals=2):
+    """A hashrate to read: in GH/s with these decimals, and from 1000 GH/s on in TH/s."""
+    if not isinstance(ghs, (int, float)):
+        return "-"
+    if round(ghs, decimals) >= 1000:
+        return f"{ghs / 1000:.2f} TH/s"
+    return f"{ghs:.{decimals}f} GH/s"
+
+
+def hashrate_pair(actual, expected):
+    """Two hashrates to compare, in the unit that suits the higher one."""
+    highest = max((value for value in (actual, expected) if isinstance(value, (int, float))),
+                  default=0)
+    if round(highest) >= 1000:
+        actual, expected = (value / 1000 if isinstance(value, (int, float)) else value
+                            for value in (actual, expected))
+        return f"{_fmt(actual, '.2f')}/{_fmt(expected, '.2f')} TH/s"
+    return f"{_fmt(actual, '.0f')}/{_fmt(expected, '.0f')} GH/s"
+
+
 def _fmt(value, spec, missing="-"):
     """Format a reading to a fixed width, or a placeholder if it isn't available.
 
@@ -1143,7 +1163,7 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
             search.update(new_mujina_search(search["wait"]), last=search["last"], best=(here, jth))
         elif search["until"] and now < search["until"]:
             hold_log(f"Holding best efficiency: {freq} MHz / {volt} mV at {jth:.2f} J/TH, "
-                     f"{hash_rate:.0f} GH/s, {errors:.1f}% errors.")
+                     f"{hashrate_text(hash_rate, 0)}, {errors:.1f}% errors.")
             return ""
         else:
             if search["until"]:
@@ -1204,7 +1224,7 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
     if state["origin"]:
         allowed = 0.985 if state["trial"] == "trim" else 0.995
         if hash_rate < state["origin"][1] * allowed:
-            return undo(f"{hash_rate:.0f} GH/s is no better")
+            return undo(f"{hashrate_text(hash_rate, 0)} is no better")
         if state["trial"] == "climb":
             state.update(origin=None, trial="")
 
@@ -1230,7 +1250,7 @@ def _mujina_tune_step(bitaxe_ip, info, limits, state, send, log_callback, now, m
 
     if state["origin"]:
         return undo("Trim left no room to climb")
-    hold_log(f"Holding at {freq} MHz / {volt} mV: {hash_rate:.0f} GH/s, {temp:.0f}°C, "
+    hold_log(f"Holding at {freq} MHz / {volt} mV: {hashrate_text(hash_rate, 0)}, {temp:.0f}°C, "
              f"{power:.1f} W of {max_watts or 0:.0f} W, {errors:.1f}% errors ({limiter}).")
     return ""
 
@@ -1693,7 +1713,7 @@ def _monitor_mujina(bitaxe_ip, log_callback, stop_event):
                 f"{bitaxe_ip:<15} "
                 f"{_fmt(info['temp'], '5.1f'):>5}°C  "
                 f"VR {'-':>4}°C | "
-                f"{_fmt(hash_rate, '6.0f'):>6}/{_fmt(expected, '5.0f'):<5} GH/s | "
+                f"{hashrate_pair(hash_rate, expected):>17} | "
                 f"{_fmt(info['power'], '6.2f'):>6} W | "
                 f"{_fmt(jth, '5.1f'):>5} J/TH | "
                 f"{_fmt(info['errorPercentage'], '5.2f'):>5}% err | "
@@ -1966,7 +1986,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                 trim["free"] += voltage_step
                 return
         hold_log(f"{bitaxe_ip} -> Holding at {current_frequency} MHz / {current_voltage} mV — "
-                 f"{round(avg_temp, 1)}°C, {int(good_hash)} GH/s"
+                 f"{round(avg_temp, 1)}°C, {hashrate_text(good_hash, 0)}"
                  f"{f', {round(avg_power / good_hash * 1000, 1)} J/TH' if good_hash else ''} "
                  + (f"({limiter}-limited)." if limiter else
                     f"(next step failed recently, trying again in {max(1, round(wait / 60))} min)."))
@@ -2234,7 +2254,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                 hashrate_history.pop(0)
 
             if flatline_enabled and len(set(hashrate_history)) == 1 and len(hashrate_history) == flatline_repeat_count:
-                log_callback(f"{bitaxe_ip} -> Flatline detected ({raw_hash_rate} GH/s). Restarting...", "error")
+                log_callback(f"{bitaxe_ip} -> Flatline detected ({hashrate_text(raw_hash_rate)}). Restarting...", "error")
                 restart_bitaxe(bitaxe_ip)
                 hashrate_history.clear()
                 samples.clear()
@@ -2262,7 +2282,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                 f"{bitaxe_ip:<15} "
                 f"{_fmt(temp, '5.1f'):>5}°C  "
                 f"VR {_fmt(vr_temp, '4.1f'):>4}°C | "
-                f"{_fmt(hash_rate, '6.0f'):>6}/{_fmt(expected_hashrate, '5.0f'):<5} GH/s | "
+                f"{hashrate_pair(hash_rate, expected_hashrate):>17} | "
                 f"{_fmt(power_consumption, '6.2f'):>6} W | "
                 f"{_fmt(jth, '5.1f'):>5} J/TH | "
                 f"{err_field} | "
@@ -2405,7 +2425,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
 
             if not healthy:
                 unhealthy_reason = (f"{round(avg_errors, 2)}% hardware errors" if not errors_ok
-                                    else f"{int(avg_hash)}/{int(expected_hashrate)} GH/s")
+                                    else hashrate_pair(avg_hash, expected_hashrate))
                 saving, trim["before"] = saved(), None
                 if active_mode == MODE_EFFICIENCY and eff_state["best"] and (
                         eff_state["best"]["setting"] != (current_frequency, current_voltage)):

@@ -11,6 +11,7 @@ import tkinter.font as tkfont
 from datetime import datetime
 
 import theme
+from autotune import hashrate_text
 from readings import DASHED, FIRST, GOALS, HOUR, VALUES, VIEWS, Readings
 
 DASH = (5, 3)
@@ -47,6 +48,18 @@ def smooth(points, spacing=5):
     return curve
 
 
+def title(value, unit=""):
+    """What a graph shows. A hashrate's unit is only known once it is drawn."""
+    unit = unit or ("" if value.unit == "GH/s" else value.unit)
+    return f"{value.label} ({unit})" if unit else value.label
+
+
+def _value_text(number, value):
+    if value.unit == "GH/s":
+        return hashrate_text(number, value.decimals)
+    return f"{number:.{value.decimals}f} {value.unit}"
+
+
 class AdjustGraph(Readings, tk.Canvas):
     def __init__(self, parent, colors, miners):
         """`colors` is the window's Theme; `miners()` lists (ip, nickname) in order."""
@@ -54,6 +67,7 @@ class AdjustGraph(Readings, tk.Canvas):
         tk.Canvas.__init__(self, parent, bg="white", width=1, height=1, borderwidth=0,
                            highlightthickness=1, highlightbackground="#c8c8c8")
         self._colors, self._miners = colors, miners
+        self.unit = ""          # of a hashrate's scale; the other values have only one
         self._drawn = []        # (ip, points) of the lines on screen
         self._order = {}        # ip -> its color, kept when other miners are removed
         self._hidden = set()
@@ -79,6 +93,7 @@ class AdjustGraph(Readings, tk.Canvas):
     def show_value(self, name):
         """Switch to the value with this name; unknown names are ignored."""
         self.value = next((value for value in VALUES if value.name == name), self.value)
+        self.unit = ""
         self.draw()
 
     # -- drawing ----------------------------------------------------------
@@ -127,7 +142,15 @@ class AdjustGraph(Readings, tk.Canvas):
                      and (step >= 1 or self.value.decimals)), steps[-1])
         first, last = int(low // step), int(-(-high // step))
         low, high = first * step, last * step
-        ticks = [(number * step, f"{number * step:.{0 if step >= 1 else 1}f}")
+        size, decimals = 1, 0 if step >= 1 else 1
+        if self.value.unit == "GH/s":
+            unit = "TH/s" if highest >= 1000 else "GH/s"
+            if unit == "TH/s":
+                size, decimals = 1000, len(f"{step / 1000:g}".partition(".")[2])
+            if unit != self.unit:
+                self.unit = unit
+                self.event_generate("<<UnitChanged>>")
+        ticks = [(number * step, f"{number * step / size:.{decimals}f}")
                  for number in range(first, last + 1)]
         left = max(self._font.measure(text) for _, text in ticks) + 14
         right = width - 14
@@ -290,7 +313,7 @@ class AdjustGraph(Readings, tk.Canvas):
         units = [VALUES[column - FIRST] for column in self._columns()]
         rows = []
         for ip, found in values.items():
-            cells = [f"{number:.{unit.decimals}f} {unit.unit}" if number is not None else ""
+            cells = [_value_text(number, unit) if number is not None else ""
                      for number, unit in zip(found or (None, None), units)]
             goal = GOALS.get(self._goal_at(ip, when), "") if found else ""
             rows.append((ip, names.get(ip, ip), cells[0] or "no reading", cells[1], goal))

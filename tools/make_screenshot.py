@@ -55,14 +55,14 @@ CONSOLE = (
      "info"),
     (24, "192.168.50.21 -> Trimming voltage -> 625 MHz / 1070 mV", "info"),
     (24, "192.168.50.21 -> Applied settings: Voltage = 1070mV, Frequency = 625MHz", "adjust"),
-    (19, "192.168.50.22 -> Holding at 660 MHz / 1144 mV \u2014 59.2\u00b0C, 1341 GH/s (next step "
+    (19, "192.168.50.22 -> Holding at 660 MHz / 1144 mV \u2014 59.2\u00b0C, 1.34 TH/s (next step "
          "failed recently, trying again in 52 min).", "success"),
     (17, "192.168.50.21 -> Trimming voltage -> 625 MHz / 1060 mV", "info"),
     (17, "192.168.50.21 -> Applied settings: Voltage = 1060mV, Frequency = 625MHz", "adjust"),
-    (12, "192.168.50.25 -> Holding at 398 MHz / 3678 mV: 5618 GH/s, 72\u00b0C, 108.2 W of 112 W, "
+    (12, "192.168.50.25 -> Holding at 398 MHz / 3678 mV: 5.62 TH/s, 72\u00b0C, 108.2 W of 112 W, "
          "2.5% errors (next step failed recently).", "success"),
     (8, "192.168.50.21 -> Holding best efficiency: 625 MHz / 1060 mV at 14.12 J/TH.", "success"),
-    (5, "192.168.50.24 -> Holding at 755 MHz / 1142 mV \u2014 66.3\u00b0C, 6031 GH/s, 15.3 J/TH "
+    (5, "192.168.50.24 -> Holding at 755 MHz / 1142 mV \u2014 66.3\u00b0C, 6.03 TH/s, 15.3 J/TH "
         "(temp-limited).", "success"),
     (2, "192.168.50.23 -> Holding best efficiency: 600 MHz / 1100 mV at 16.99 J/TH.", "success"),
 )

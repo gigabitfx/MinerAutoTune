@@ -272,6 +272,20 @@ class Voltages(unittest.TestCase):
         self.assertEqual(tuner.good_hashrate({}, 1000, 9), 1000)
         self.assertEqual(tuner.good_hashrate({"hashRateHasErrors": True}, 1000, None), 1000)
 
+    def test_hashrate_text(self):
+        for ghs, text in ((0, "0.00 GH/s"), (999.99, "999.99 GH/s"), (999.996, "1.00 TH/s"),
+                          (1000, "1.00 TH/s"), (1268, "1.27 TH/s"), (19120, "19.12 TH/s"),
+                          (None, "-")):
+            self.assertEqual(tuner.hashrate_text(ghs), text)
+        self.assertEqual(tuner.hashrate_text(998.4, 0), "998 GH/s")
+        self.assertEqual(tuner.hashrate_text(999.6, 0), "1.00 TH/s")
+
+    def test_hashrate_pair(self):
+        for pair, text in (((800, 950), "800/950 GH/s"), ((800, 1330), "0.80/1.33 TH/s"),
+                           ((1330, 950), "1.33/0.95 TH/s"), ((None, 1330), "-/1.33 TH/s"),
+                           ((None, None), "-/- GH/s")):
+            self.assertEqual(tuner.hashrate_pair(*pair), text)
+
     def test_steady_hashrate(self):
         self.assertAlmostEqual(tuner.steady_hashrate(980, 1000, 1), 990)
         self.assertAlmostEqual(tuner.steady_hashrate(800, 1000, 1), 824)

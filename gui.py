@@ -10,7 +10,7 @@ from config import (get_miner_defaults, add_miner, remove_miner, get_miners, loa
 from discover import add_miners, advice, find_miners, recognize
 from autotune import (monitor_and_adjust, stop_autotuning, announce_stopped,
                       get_system_info, restart_bitaxe,
-                      efficiency_jth, read_hashrate, get_cached_info,
+                      efficiency_jth, hashrate_text, read_hashrate, get_cached_info,
                       read_expected_hashrate, resolve_tune_mode, move_logs,
                       MODE_EFFICIENCY)
 import firmware
@@ -357,13 +357,14 @@ class BitaxeAutotuningApp:
         self.graph_value = tk.StringVar(self.root)
         for value in graphs.VALUES:
             self.graph_menu.add_radiobutton(
-                label=f"{value.label} ({value.unit})", value=value.name,
+                label=graphs.title(value), value=value.name,
                 variable=self.graph_value,
                 command=lambda: self._show_graph_value(self.graph_value.get()))
         self.adjust_graph = graphs.AdjustGraph(
             graph_frame, self.theme,
             lambda: [(ip, self.tree.set(item, "Nickname"))
                      for ip, item in self.tree_items_by_ip.items() if self.tree.exists(item)])
+        self.adjust_graph.bind("<<UnitChanged>>", lambda e: self._show_graph_title())
         self.adjust_graph.pack(fill=tk.BOTH, expand=True)
         self.adjust_graph.load(log_directory(load_config()))
         self._view_buttons = {}
@@ -697,7 +698,7 @@ class BitaxeAutotuningApp:
         for column, text in (
                 ("Nickname", f"{sums.miners} miner{'' if sums.miners == 1 else 's'}"),
                 ("Type", f"{sums.enabled} enabled"),
-                ("Hash Rate", "-" if sums.hashrate is None else f"{sums.hashrate:.2f} GH/s"),
+                ("Hash Rate", hashrate_text(sums.hashrate)),
                 ("Watts", "-" if sums.watts is None else f"{sums.watts:.2f} W")):
             self._total_labels[column].config(text=text)
 
@@ -1248,7 +1249,7 @@ class BitaxeAutotuningApp:
         new_voltage = miner_data.get("coreVoltage", "-")
         new_temp = f"{miner_data.get('temp', '-')}°C"
         new_vr_temp = f"{miner_data.get('vrTemp', '-')}°C"
-        new_hashrate = f"{float(miner_data.get('hashRate', 0)):.2f} GH/s"
+        new_hashrate = hashrate_text(float(miner_data.get('hashRate', 0)))
         new_power = f"{float(miner_data.get('power', 0)):.2f} W"
 
         for column, value in (("Frequency", new_frequency),
@@ -2651,7 +2652,7 @@ class BitaxeAutotuningApp:
     def _sort_key(column, value):
         """Order cells by their number, not their text.
 
-        The table is full of formatted values - "60.75°C", "1299.36 GH/s",
+        The table is full of formatted values - "60.75°C", "998.40 GH/s",
         "-0.2% hr", "192.168.1.50" - so a plain string sort puts 700 after
         1299. Numbers sort first, text after, placeholders last.
         """
@@ -2665,7 +2666,8 @@ class BitaxeAutotuningApp:
                 return (0, float((a << 24) + (b << 16) + (c << 8) + d), "")
         match = re.match(r"[+-]?\d+(?:\.\d+)?", text)
         if match:
-            return (0, float(match.group()), "")
+            number = float(match.group())
+            return (0, number * 1000 if text.endswith("TH/s") and column == "Hash Rate" else number, "")
         return (1, 0.0, text.lower())
 
     def _sort_column(self, column):
@@ -2720,9 +2722,12 @@ class BitaxeAutotuningApp:
 
     def _show_graph_value(self, name):
         self.adjust_graph.show_value(name)
-        value = self.adjust_graph.value
-        self.graph_value.set(value.name)
-        self.graph_title.config(text=f"{value.label} ({value.unit}) \u25be")
+        self.graph_value.set(self.adjust_graph.value.name)
+        self._show_graph_title()
+
+    def _show_graph_title(self):
+        graph = self.adjust_graph
+        self.graph_title.config(text=f"{graphs.title(graph.value, graph.unit)} \u25be")
 
     def _place_adjust_split(self, event):
         self.adjust_panes.paneconfigure(self.adjust_panes.panes()[0],
@@ -3320,7 +3325,7 @@ class BitaxeAutotuningApp:
         new_voltage = miner_data.get("coreVoltage", "-")
         new_temp = f"{miner_data.get('temp', '-')}°C"
         new_vr_temp = f"{miner_data.get('vrTemp', '-')}°C"
-        new_hashrate = f"{float(miner_data.get('hashRate', 0)):.2f} GH/s"
+        new_hashrate = hashrate_text(float(miner_data.get('hashRate', 0)))
         new_power = f"{float(miner_data.get('power', 0)):.2f} W"
 
         # Efficiency, computed off the same smoothed hashrate the tuner

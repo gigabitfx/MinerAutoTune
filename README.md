@@ -263,6 +263,7 @@ Only run one copy of the program, and don't use another tuner on the same miners
 **Table:** one row per miner.
 - Frequency, voltage, temperatures, watts and errors each have a box with two columns. **Now** is the miner's current value, and **Max** is the limit set for that miner on the Miners page. A dash means there is no limit, or for the Nano 3S, that Max Watts follows its power supply.
 - To change a **Max** value, a nickname or an IP address, right-click it and choose **Change …**, then type in the cell. **Enter** saves, and **Escape** or a click elsewhere cancels. A new limit also works while tuning. After a new address, choose Stop, then Start. The Nano 3S has no Max VR Temp, and its other limits can only be changed while its App Tuning is on.
+- Hashrates of 1000 GH/s and more are in TH/s, also in the graph and the console: 1.27 TH/s is 1270 GH/s.
 - Click a column title to sort. Drag its edge to change the width. The other columns fit their values.
 - Click an IP address to open that miner's own page.
 - Click a **Goal** to change it. This also works while tuning.
@@ -515,7 +516,7 @@ Then open `http://<address of that computer>:5000`. The same warning applies: th
 
 The logs are in the `logs` folder, or in the **Log Folder** you chose in Settings:
 
-- `miner_log_<date>.csv` has the raw readings of every miner.
+- `miner_log_<date>.csv` has the raw readings of every miner, with hashrates always in GH/s.
 - `messages_<date>.log` has everything the console and the Errors list said, each start of the program, and the details of unexpected errors. Look here first when something went wrong. It contains your miners' addresses and nicknames, so check it before you share it.
 - `clock_history.csv` has 10-minute averages for the week and month graphs.
 
