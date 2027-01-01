@@ -1,7 +1,10 @@
 import math
 import os
+import platform
+import sys
 import threading
 import time
+import traceback
 from collections import deque
 from datetime import datetime
 from urllib.parse import urlsplit
@@ -10,9 +13,10 @@ from zoneinfo import ZoneInfo
 from flask import Flask, jsonify, render_template, request
 
 from autotune import (VALID_MODES, get_cached_info, get_system_info, monitor_and_adjust,
-                      restart_bitaxe)
+                      restart_bitaxe, save_message)
 from autotune import stop_autotuning as stop_autotune_logic, announce_stopped
 import firmware
+import maintenance
 import miner_type
 import readings
 import webserver
@@ -73,8 +77,9 @@ def log_message(message, level="info"):
         print(record(message, level))
 
 def record(message, level="info"):
-    """Keep a line for the page's console."""
-    timestamp = datetime.now().strftime("%Y-%m-%d %I:%M:%S %p")
+    """Keep a line for the page's console, and in the daily file."""
+    now = datetime.now()
+    timestamp = now.strftime("%Y-%m-%d %I:%M:%S %p")
     formatted_message = f"[{timestamp}] [{level.upper()}] {message}"
 
     # Status lines are pinned in the UI rather than scrolled. Keeping them out
@@ -86,7 +91,48 @@ def record(message, level="info"):
     else:
         with log_lock:
             log_messages.append(formatted_message)
+        save_message(formatted_message, now)
     return formatted_message
+
+# --- For finding out later what went wrong ---
+_crashes = {}              # details -> when they were last reported
+
+def note(text):
+    """Write a line that is only for the daily file."""
+    now = datetime.now()
+    save_message(f"[{now:%Y-%m-%d %I:%M:%S %p}] [INFO] {text}", now)
+
+def note_start(how):
+    note(f"Started Miner AutoTune {maintenance.shown_version()} {how}. Python "
+         f"{platform.python_version()}, {platform.platform()}.")
+
+def crashed(kind, error, trace):
+    """Report an error that nothing in the program expected. Takes what sys.excepthook gets."""
+    if issubclass(kind, (KeyboardInterrupt, SystemExit)):
+        return
+    details = "".join(traceback.format_exception(kind, error, trace))
+    now = time.monotonic()
+    if now - _crashes.get(details, -60) < 60:       # the same one, over and over
+        return
+    _crashes[details] = now
+    text = f"Unexpected error: {kind.__name__}: {error}. The details are in the message log."
+    try:
+        log_message(text, "error")
+    except Exception:                       # the window is closing, or what failed
+        record(text, "error")
+    save_message(details)
+
+def watch_for_crashes():
+    """Without this, an error in a thread is lost when there is no terminal to show it."""
+    def in_main(kind, error, trace):
+        crashed(kind, error, trace)
+        sys.__excepthook__(kind, error, trace)
+
+    def in_thread(args):
+        crashed(args.exc_type, args.exc_value, args.exc_traceback)
+        threading.__excepthook__(args)
+
+    sys.excepthook, threading.excepthook = in_main, in_thread
 
 def _list_changed():
     if window:
@@ -305,6 +351,8 @@ def update_settings():
         return jsonify({"message": "Not saved. Check these values: "
                                    + ", ".join(sorted(set(wrong)))}), 400
     save_config(config)
+    if window:
+        window.page_changed_settings()
     log_message(f"The time zone is {zone}." if new.keys() == {"time_zone"} else
                 "Global and Autotuner settings updated.", "success")
     return jsonify({"message": "Settings updated."})

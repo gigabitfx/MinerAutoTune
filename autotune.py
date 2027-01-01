@@ -9,10 +9,12 @@ import shutil
 import statistics
 import time
 import threading
+import traceback
 from datetime import datetime
 from config import load_config, get_miner_defaults, log_directory, update_miner
 import chips
 import mujina
+import outages
 import pandas as pd
 
 # Tuning objectives
@@ -60,12 +62,14 @@ DATA_LOG_COLUMNS = [
 ]
 _log_lock = threading.Lock()
 _log_state = {"date": None, "directory": None, "handle": None, "writer": None}
+_message_state = {"date": None, "directory": None, "handle": None}
 _log_moved = {}              # folders the logs were moved out of -> where to
 _log_queue = queue.Queue(maxsize=20000)
 _log_thread = None
 _log_start_lock = threading.Lock()
 HISTORY_FILE = "clock_history.csv"      # written by readings.py
-LOG_FILE = re.compile(r"miner_log_\d{8}(-\d+)?\.csv|" + re.escape(HISTORY_FILE))
+DAILY_LOG = re.compile(r"(miner_log_\d{8}(-\d+)?\.csv|messages_\d{8}(-\d+)?\.log)")
+LOG_FILE = re.compile(DAILY_LOG.pattern + "|" + re.escape(HISTORY_FILE))
 
 
 def _purge_old_logs(directory, retention_days):
@@ -73,7 +77,7 @@ def _purge_old_logs(directory, retention_days):
     cutoff = time.time() - (max(1, int(retention_days)) * 86400)
     try:
         for name in os.listdir(directory):
-            if name.startswith("miner_log_") and name.endswith(".csv"):
+            if DAILY_LOG.fullmatch(name):
                 path = os.path.join(directory, name)
                 if os.path.getmtime(path) < cutoff:
                     os.remove(path)
@@ -111,15 +115,26 @@ def data_log_row(config, row):
     A drive that hangs would otherwise keep the miner's thread from acting on a
     temperature that is too high.
     """
+    if config.get("data_log_enabled", True):
+        _hand_over(_write_row, config, row)
+
+
+def save_message(text, when=None):
+    """Hand one message to the same thread, for the daily file with what the program said."""
+    config = load_config()
+    if config.get("message_log_enabled", True):
+        _hand_over(_write_message, config, when or datetime.now(), text)
+
+
+def _hand_over(write, config, *what):
     global _log_thread
-    if not config.get("data_log_enabled", True):
-        return
     with _log_start_lock:
         if _log_thread is None or not _log_thread.is_alive():
             _log_thread = threading.Thread(target=_write_logs, daemon=True)
             _log_thread.start()
     try:
-        _log_queue.put_nowait((log_directory(config), config.get("data_log_retention_days", 14), row))
+        _log_queue.put_nowait((write, log_directory(config),
+                               config.get("data_log_retention_days", 14), *what))
     except queue.Full:
         pass                        # the drive has been stuck for hours
 
@@ -130,7 +145,8 @@ def _write_logs():
         if isinstance(item, threading.Event):
             item.set()
         else:
-            _write_row(*item)
+            write, *what = item
+            write(*what)
 
 
 def flush_log(timeout=2):
@@ -149,9 +165,10 @@ atexit.register(flush_log)
 
 
 def _close_log():
-    handle = _log_state["handle"]
+    handles = _log_state["handle"], _message_state["handle"]
     _log_state.update(date=None, directory=None, handle=None, writer=None)
-    if handle:
+    _message_state.update(date=None, directory=None, handle=None)
+    for handle in filter(None, handles):
         try:
             handle.close()
         except OSError:
@@ -189,6 +206,30 @@ def _write_row(directory, retention_days, row):
             _close_log()            # open it again next time; the drive may be back
 
 
+def _write_message(directory, retention_days, when, text):
+    """Append one message to its day's file. The lines after its first are indented."""
+    day = when.strftime("%Y%m%d")
+    try:
+        with _log_lock:
+            while directory in _log_moved:
+                directory = _log_moved[directory]
+            if _message_state["date"] != day or _message_state["directory"] != directory:
+                if _message_state["handle"]:
+                    _message_state["handle"].close()
+                _message_state.update(date=None, directory=None, handle=None)
+                os.makedirs(directory, exist_ok=True)
+                _purge_old_logs(directory, retention_days)
+                handle = open(os.path.join(directory, f"messages_{day}.log"), "a", encoding="utf-8",
+                              errors="backslashreplace")
+                _message_state.update(date=day, directory=directory, handle=handle)
+            _message_state["handle"].write(text.rstrip().replace("\n", "\n    ") + "\n")
+            _message_state["handle"].flush()
+    except (OSError, ValueError) as exc:
+        print(f"Message log write failed: {exc}")
+        with _log_lock:
+            _close_log()
+
+
 # -- moving the logs to another folder ----------------------------------------
 
 def _log_files(directory):
@@ -224,7 +265,7 @@ def _starts_with(path, start):
 
 
 def _free_name(directory, name, taken=()):
-    stem, extension = os.path.splitext(re.sub(r"-\d+(?=\.csv$)", "", name))
+    stem, extension = os.path.splitext(re.sub(r"-\d+(?=\.(csv|log)$)", "", name))
     number = 2
     while (f"{stem}-{number}{extension}" in taken
            or os.path.lexists(os.path.join(directory, f"{stem}-{number}{extension}"))):
@@ -1493,6 +1534,7 @@ def _monitor_mujina(bitaxe_ip, log_callback, stop_event):
     fan = new_mujina_fan_state()
     fan_failed = False
     restart = new_mujina_restart_state()
+    connection = outages.Connection(bitaxe_ip)
 
     while running and not stop_event.is_set():
         config = load_config()
@@ -1509,6 +1551,7 @@ def _monitor_mujina(bitaxe_ip, log_callback, stop_event):
 
             if isinstance(info, str):
                 consecutive_failures += 1
+                connection.failed(time.time())
                 applied_mode = None          # it may come back without its profile
                 tuner = None                 # or on other settings, or another supply
                 backoff = min(interval * (2 ** min(consecutive_failures, 5)), 300)
@@ -1530,11 +1573,13 @@ def _monitor_mujina(bitaxe_ip, log_callback, stop_event):
                 stop_event.wait(backoff)
                 continue
 
+            outage = connection.back(info, time.time())
             if consecutive_failures:
                 event = f"recovered_after_{consecutive_failures}"
                 if consecutive_failures > 1:
-                    log_callback(f"{bitaxe_ip} -> Back online after {consecutive_failures} "
-                                 f"failed reads.", "success")
+                    clock, volt = info.get("frequency"), info.get("coreVoltage")
+                    setting = f"{clock:g} MHz / {volt:g} mV" if clock and volt else ""
+                    log_callback(f"{bitaxe_ip} -> {outages.back_online(outage, setting)}", "success")
                 consecutive_failures = 0
             _mujina_restart_ok(bitaxe_ip, info["hashRate"], restart, log_callback, time.time())
 
@@ -1673,9 +1718,11 @@ def _monitor_mujina(bitaxe_ip, log_callback, stop_event):
                 event = ""
         except Exception as e:
             log_callback(f"{bitaxe_ip} -> UNCAUGHT ERROR: {e}", "error")
+            save_message(traceback.format_exc())
 
         stop_event.wait(interval)
 
+    connection.close()
     log_callback(f"{bitaxe_ip} -> Monitoring stopped.", "warning")
 
 
@@ -1783,9 +1830,11 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
     # The first readings after a clock is lowered still come from the higher one.
     # They must not count against the new clock.
     last_step_down = 0
+    unsent = False               # the last change may not have reached the miner
     if running_at != (current_frequency, current_voltage):
         applied_settings = set_system_settings(bitaxe_ip, current_voltage, current_frequency)
-        log_callback(applied_settings, "error" if "Error" in applied_settings else "adjust")
+        unsent = "Error" in applied_settings
+        log_callback(applied_settings, "error" if unsent else "adjust")
         if running_at and current_frequency < running_at[0]:
             last_step_down = time.time()
 
@@ -1813,18 +1862,26 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
     last_config_refresh = 0
     failed = {}                  # Max Hashrate: clock -> (retry time, wait)
     failed_error_limit = None
+    connection = outages.Connection(bitaxe_ip)
+    cut_off = {}                 # the same as failed, for clocks that cut the connection
+
+    def forget_failed():
+        """They failed under other limits. That doesn't matter for the connection."""
+        failed.clear()
+        failed.update(cut_off)
 
     nonlocal_event = [""]        # last action, picked up by the next logged row
 
     def apply(new_frequency, new_voltage, reason, level="info"):
         """Apply a setting change and reset the measurement window."""
-        nonlocal current_frequency, current_voltage, settle_until, settle_min_until
+        nonlocal current_frequency, current_voltage, settle_until, settle_min_until, unsent
         if new_frequency == current_frequency and new_voltage == current_voltage:
             return False
         current_frequency, current_voltage = new_frequency, new_voltage
         log_callback(f"{bitaxe_ip} -> {reason} -> {new_frequency} MHz / {new_voltage} mV", level)
         result = set_system_settings(bitaxe_ip, new_voltage, new_frequency)
-        log_callback(result, "error" if "Error" in result else "adjust")
+        unsent = "Error" in result
+        log_callback(result, "error" if unsent else "adjust")
         nonlocal_event[0] = reason.split(". ")[-1].strip()[:40]
         samples.clear()
         settling.clear()
@@ -2033,7 +2090,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                         apply(clamped_f, clamped_v, "Now outside the configured range. Clamping",
                               "warning")
                     eff_state = fresh_search()
-                    failed.clear()           # they failed under other limits
+                    forget_failed()
                     trim = new_trim_state()
                     fan_warned = None
 
@@ -2041,7 +2098,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                 new_mode = resolve_tune_mode(config, bitaxe_ip)
                 if new_mode != active_mode:
                     active_mode = new_mode
-                    failed.clear()
+                    forget_failed()
                     eff_state = fresh_search()
                     trim = new_trim_state()
                     samples.clear()
@@ -2071,7 +2128,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
             max_error_percent = resolve_miner_number(config, bitaxe_ip, "max_error_percent", 3.0)
             if max_error_percent != failed_error_limit:
                 failed_error_limit = max_error_percent
-                failed.clear()
+                forget_failed()
                 trim = new_trim_state()
             flatline_repeat_count = config.get("flatline_hashrate_repeat_count", 5)
             flatline_enabled = config.get("flatline_detection_enabled", True)
@@ -2085,6 +2142,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
 
             if isinstance(info, str):
                 consecutive_failures += 1
+                connection.failed(time.time())
                 data_log_row(config, {"timestamp": datetime.now().isoformat(timespec="seconds"),
                                       "ip": bitaxe_ip, "mode": active_mode,
                                       "event": f"unreachable_{consecutive_failures}",
@@ -2112,6 +2170,7 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                 stop_event.wait(interval)
                 continue
 
+            outage = connection.back(info, time.time())
             if consecutive_failures:
                 # Always recorded, so the outage's length is recoverable from
                 # the log; only announced if the outage itself was announced.
@@ -2125,9 +2184,39 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
                                       "max_freq": max_freq,
                                       "max_watts": max_watts if power_limited else ""})
                 if consecutive_failures > 1:
-                    log_callback(f"{bitaxe_ip} -> Back online after {consecutive_failures} "
-                                 f"failed reads.", "success")
+                    setting = f"{current_frequency} MHz / {current_voltage} mV"
+                    log_callback(f"{bitaxe_ip} -> {outages.back_online(outage, setting)}", "success")
                 consecutive_failures = 0
+
+            clock, volt = info.get("frequency"), info.get("coreVoltage")
+            arrived = not (isinstance(clock, (int, float)) and isinstance(volt, (int, float))
+                           and (abs(clock - current_frequency) >= 1
+                                or abs(volt - current_voltage) >= 1))
+            if outage and active_mode == MODE_MAX_HASH and arrived and connection.blames(
+                    current_frequency, outage):
+                now, clock = time.time(), current_frequency
+                lower = keep_saving(propose_step_down, 1, tier_freqs)
+                if apply(*lower, f"{outages.blame(outage, clock)}. Going down", "warning"):
+                    failed.pop(clock, None)
+                    remember_failed(failed, clock, now, max(outages.AVOID, reprobe_interval))
+                    cut_off[clock] = failed[clock]
+                    trim["hot"].discard(clock)
+                    trim["before"] = None
+                    last_step_down = now
+                    stop_event.wait(interval)
+                    continue
+            elif unsent and not arrived:
+                # Without this, the readings of the old setting would count for the new one.
+                result = set_system_settings(bitaxe_ip, current_voltage, current_frequency)
+                unsent = "Error" in result
+                log_callback(result, "error" if unsent else "adjust")
+                samples.clear()
+                settling.clear()
+                settle_until = time.time() + settle_seconds
+                settle_min_until = time.time() + config.get("settle_min_interval", 60)
+                stop_event.wait(interval)
+                continue
+            unsent = False
 
             expected_hashrate = read_expected_hashrate(info, current_frequency)
 
@@ -2371,8 +2460,10 @@ def monitor_and_adjust(bitaxe_ip, bitaxe_type, interval, log_callback,
 
         except Exception as e:
             log_callback(f"{bitaxe_ip} -> UNCAUGHT ERROR: {str(e)}", "error")
+            save_message(traceback.format_exc())
             stop_event.wait(max(1, interval))
 
+    connection.close()
     log_callback(f"{bitaxe_ip} -> Autotuning stopped.", "warning")
 
 

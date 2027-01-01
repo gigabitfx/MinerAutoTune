@@ -35,7 +35,7 @@ PREVIOUS = "previous version"
 # The user's own, in the program's folder. The exe knows them too.
 OWN = ("config.json", "config.json.tmp", "logs", "data")
 # The names that autotune.py and readings.py give their files.
-LOG_FILE = re.compile(r"(miner_log_\d{8}|clock_history)(-\d+)?\.csv", re.I)
+LOG_FILE = re.compile(r"(miner_log_\d{8}|clock_history)(-\d+)?\.csv|messages_\d{8}(-\d+)?\.log", re.I)
 # As in the exe.
 REMEMBERED = r"Software\Miner AutoTune"
 LISTED = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Miner AutoTune"

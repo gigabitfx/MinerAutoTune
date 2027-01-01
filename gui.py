@@ -68,7 +68,7 @@ OLD_TITLE_HEIGHT = 55
 OLD_BUTTONS_HEIGHT = 101
 OLD_BOTTOM_BORDER = 5
 OLD_DIVIDER = 6
-LAYOUT_VERSION = 4
+LAYOUT_VERSION = 5
 GROUPS_HEIGHT = 20           # the titles above the table's split columns
 TABLE_MIN_HEIGHT = 80
 CONSOLE_MIN_HEIGHT = 70
@@ -132,6 +132,7 @@ class BitaxeAutotuningApp:
             except:
                 pass # Icon loading can silently fail if not found or invalid
 
+        self.root.report_callback_exception = headless.crashed
         self.root.config(bg="white")
         self.root.resizable(True, True)
 
@@ -198,6 +199,16 @@ class BitaxeAutotuningApp:
                              bg="white", fg="black", bd=0, padx=0, pady=0)
             label.bind("<Button-1>", lambda e, c=column: self._sort_column(c))
             self._group_labels[column] = label
+        self._live = {}                # address -> its last (hashrate, watts), while it answers
+        # Nor can it have a last row that stays in sight and out of the sorting.
+        self._totals = tk.Frame(top_frame, bg="white")
+        tk.Frame(self._totals, bg="#c8c8c8", height=1).pack(fill=tk.X)
+        self._totals_font = tkfont.nametofont("TkDefaultFont").copy()
+        self._totals_font.configure(weight="bold")
+        self._totals.configure(height=self._totals_font.metrics("linespace") + 7)
+        self._total_labels = {column: tk.Label(self._totals, font=self._totals_font, bg="white",
+                                               fg="black", bd=0, padx=0, pady=0)
+                              for column in ("Nickname", "Type", "Hash Rate", "Watts")}
         self._cell_edit = None         # the box over a cell that is being changed
 
         # Add Column Headings. Widths are fitted to content below rather than a
@@ -213,6 +224,8 @@ class BitaxeAutotuningApp:
         self._fit_table_columns(grow_only=False)
 
         self._groups.pack(fill=tk.X)
+        self._totals.pack_propagate(False)
+        self._totals.pack(side=tk.BOTTOM, fill=tk.X)      # before the table, which gives up room first
         self.tree.pack(fill=tk.BOTH, expand=True)
 
         # Nor can it have a box around columns: thin frames around each title and
@@ -673,7 +686,20 @@ class BitaxeAutotuningApp:
                 lines[3].place(x=left, y=0, width=1, height=bottom)
                 lines[4].place(x=left + both, y=0, width=1, height=bottom)
                 lines[5].place(x=left, y=bottom, width=both + 1, height=1)
+            if col in self._total_labels:
+                self._total_labels[col].place(x=left + 1, y=1, width=max(1, width - 2),
+                                              relheight=1, height=-1)
             left += width
+
+    def _update_totals(self):
+        """Add up what the enabled miners do now."""
+        sums = readings.totals(get_miners(), self._live)
+        for column, text in (
+                ("Nickname", f"{sums.miners} miner{'' if sums.miners == 1 else 's'}"),
+                ("Type", f"{sums.enabled} enabled"),
+                ("Hash Rate", "-" if sums.hashrate is None else f"{sums.hashrate:.2f} GH/s"),
+                ("Watts", "-" if sums.watts is None else f"{sums.watts:.2f} W")):
+            self._total_labels[column].config(text=text)
 
     def _show_limits(self, ip, settings=None):
         """Fill in the limits set for a miner, which the tuner keeps to."""
@@ -1091,7 +1117,9 @@ class BitaxeAutotuningApp:
             self.log_panes.paneconfigure(console, height=console_height)
 
     def _miners_changed(self):
-        """Bring the list in an open settings window up to date."""
+        """Bring the totals, and the list in an open settings window, up to date."""
+        self._update_totals()
+
         def update():
             self._page_update_due = False
             if self._update_miners_page:
@@ -1230,6 +1258,8 @@ class BitaxeAutotuningApp:
                               ("Hash Rate", new_hashrate),
                               ("Watts", new_power)):
             self.tree.set(item, column, value)
+        self._note_live(ip, miner_data)
+        self._update_totals()
         self._fit_table_columns()
         self._color_values(ip)
 
@@ -1356,6 +1386,7 @@ class BitaxeAutotuningApp:
             if before != [(miner["ip"], miner["type"]) for miner in config.get("miners", [])]:
                 self._update_miners_page = None         # it is about to close
                 self.load_miners_from_config()
+            self._update_totals()
             self._fit_table_columns()
             self._realign_overlays()
             self.log_message("Settings saved.", "success")
@@ -1499,6 +1530,14 @@ class BitaxeAutotuningApp:
         add_row("Auto Start:", new_checkbox(auto_start_var),
                 "Starts autotuning by itself when the program opens")
 
+        message_log_var = tk.BooleanVar(value=config.get("message_log_enabled", True))
+        add_row("Keep Message Logs:", new_checkbox(message_log_var),
+                "Saves the console and every error to a daily file in the log folder")
+
+        days_entry = new_entry(config.get("data_log_retention_days", 14))
+        add_row("Days to Keep Logs:", days_entry,
+                "Older daily files are deleted, both messages and miner readings")
+
         log_folder = os.path.abspath(log_directory(config))
         folder_box = tk.Frame(form, bg="white")
         folder_entry = tk.Entry(folder_box, font=("Arial", 11), width=48, bg="white", fg="black",
@@ -1533,12 +1572,15 @@ class BitaxeAutotuningApp:
                    for key, entry in settings_entries.items()}
         entries["flatline_hashrate_repeat_count"] = (flatline_entry, "Flatline Repeat Count:",
                                                      int, "a whole number")
+        entries["data_log_retention_days"] = (days_entry, "Days to Keep Logs:", self._days,
+                                              "a whole number of 1 or more")
         choices = {
             "default_tune_mode": lambda: ("efficiency" if default_mode_box.get().startswith("Best")
                                           else "max_hash"),
             "enforce_safe_pairing": enforce_var.get,
             "flatline_detection_enabled": flatline_var.get,
             "auto_start_autotuner": auto_start_var.get,
+            "message_log_enabled": message_log_var.get,
         }
         shown = {key: entry.get() for key, (entry, *_) in entries.items()}
         chosen = {key: choice() for key, choice in choices.items()}
@@ -1617,6 +1659,13 @@ class BitaxeAutotuningApp:
 
         self.log_message(f"Moving the logs to {folder}\u2026", "info")
         self._in_background(work, done)
+
+    @staticmethod
+    def _days(text):
+        days = int(text)
+        if days < 1:
+            raise ValueError
+        return days
 
     @staticmethod
     def _number(text):
@@ -2033,6 +2082,10 @@ class BitaxeAutotuningApp:
     def page_changed_list(self):
         """The web page added, removed or renamed a miner."""
         self.root.after(0, self.load_miners_from_config)
+
+    def page_changed_settings(self):
+        """The web page changed settings; a miner may be enabled now, or no longer."""
+        self.root.after(0, self._update_totals)
 
     @staticmethod
     def _listed(config):
@@ -2749,7 +2802,8 @@ class BitaxeAutotuningApp:
         columns = layout.get("columns") or {}
         # Older layouts have the width of every column, also those the user never
         # changed, and would leave no room for the split ones.
-        if columns and layout.get("version") == LAYOUT_VERSION:
+        version = layout.get("version")
+        if columns and version in (4, LAYOUT_VERSION):
             for col, width in columns.items():
                 if col in self.tree["columns"]:
                     try:
@@ -2758,8 +2812,9 @@ class BitaxeAutotuningApp:
                     except (TypeError, ValueError):
                         pass
         heights = list(layout.get("panes") or self._heights_from_dividers(layout))
-        if heights and layout.get("version") != LAYOUT_VERSION:
-            heights[0] = int(heights[0]) + GROUPS_HEIGHT
+        if heights and version != LAYOUT_VERSION:       # saved before these were there
+            heights[0] = int(heights[0]) + self._totals.winfo_reqheight() + (
+                0 if version == 4 else GROUPS_HEIGHT)
         for index, (pane, height) in enumerate(zip(self._pane_widgets(), heights)):
             if index != 1:      # the console takes whatever is left
                 self.log_panes.paneconfigure(pane, height=int(height))
@@ -2783,6 +2838,7 @@ class BitaxeAutotuningApp:
 
     def _on_close(self):
         self._save_layout()
+        headless.note("Closed.")
         self.running = False
         stop_autotuning()
         firmware.stop()
@@ -2820,6 +2876,8 @@ class BitaxeAutotuningApp:
             for values in rows:
                 if idx < len(values):
                     widest = max(widest, body_font.measure(str(values[idx])))
+            if col in self._total_labels:
+                widest = max(widest, self._totals_font.measure(self._total_labels[col].cget("text")))
             target = min(max(widest + 14, 40), 220)
             if grow_only:
                 try:
@@ -3198,6 +3256,7 @@ class BitaxeAutotuningApp:
                 self._show_reading(ip, miner_data, config)
 
         self._apply_sort()
+        self._update_totals()
         self._fit_table_columns()
         self.adjust_graph.draw()
 
@@ -3232,18 +3291,25 @@ class BitaxeAutotuningApp:
 
         def done(miner_data):
             self._reading.discard(ip)
+            if not isinstance(miner_data, dict):
+                self._live.pop(ip, None)
             if ip not in self.tree_items_by_ip:
                 self._unreachable.discard(ip)           # removed in the meantime
             elif isinstance(miner_data, dict):
                 self._unreachable.discard(ip)
                 if self.running:
                     self._show_reading(ip, miner_data, load_config())
+                    self._update_totals()
                     self._fit_table_columns()
             elif ip not in self._unreachable:           # said once, until it answers again
                 self._unreachable.add(ip)
                 self.log_message(f"Error fetching miner data from {ip}: {miner_data}", "error")
+                self._update_totals()
 
         self._in_background(lambda: get_system_info(ip), done)
+
+    def _note_live(self, ip, miner_data):
+        self._live[ip] = (float(miner_data.get("hashRate") or 0), float(miner_data.get("power") or 0))
 
     def _show_reading(self, ip, miner_data, config):
         """Fill in a miner's row, and add the reading to the graph."""
@@ -3296,6 +3362,7 @@ class BitaxeAutotuningApp:
                               ("Efficiency J/TH", new_efficiency),  # lower is better
                               ("Errors", new_errors)):
             self.tree.set(item, column, value)
+        self._note_live(ip, miner_data)
         self._show_limits(ip, defaults)
         self._color_values(ip, defaults)
         self._ask_range(ip, defaults)

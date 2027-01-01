@@ -271,12 +271,13 @@ Only run one copy of the program, and don't use another tuner on the same miners
 - Frequency and voltage are colored by where they are in the [suggested range](#first-setup): blue at the bottom, red at the top. A NerdQAxe++ can be close to red in normal use, because its range is small.
 - Errors are blue at 0% and red at the miner's Max Err %. There is no color if the firmware doesn't report errors.
 - Firmware is green when it is up to date and orange when a newer version is available.
+- The bold row at the bottom shows how many miners you have and how many are enabled, and adds up the hashrate and watts of the enabled ones. A miner that doesn't answer is left out until it does.
 
 **Right-click a miner** to change the value you clicked (see above) or all its settings (**Edit Miner Settings** opens the Miners page at that miner), refresh or restart it, open its web page, check its firmware, or remove it.
 
 **Graphs** beside the list of adjustments show clock speed, voltage, temperatures, hashrate, power, efficiency or errors for the last hour, day, week or month. Solid lines are Max Hashrate, dotted lines Best Efficiency.
 
-**Console and Errors** list what the program does and what goes wrong.
+**Console and Errors** list what the program does and what goes wrong. Both are also [saved to a file](#logs-and-tools), so **Clear** only empties the list on the screen.
 
 The window remembers its size and layout when you close it.
 
@@ -299,7 +300,8 @@ After each change, the program waits for the readings to settle and averages sev
 | The supply voltage of a 5 V miner drops below 4.9 V | Stops climbing, and lowers the clock below 4.8 V |
 | The miner's own fan control aims for a temperature too close to Max Temp (Max Hashrate only) | Warns you once, because the clock then can't go up. It doesn't change the fan target. |
 | The hashrate reading is frozen | Restarts the miner, except a Nano 3S |
-| A miner doesn't answer | Keeps trying, while the other miners continue as usual |
+| A miner doesn't answer | Keeps trying, while the other miners continue as usual. When it is back, the console says how long it was gone and whether it restarted. |
+| A miner loses its connection twice within 30 minutes at the same clock (Max Hashrate only) | Goes one step down and avoids that clock for 8 hours, because some clocks disturb a miner's Wi-Fi. It doesn't blame the clock if the miner restarted or another miner was gone at the same time. |
 
 When you start the program again, each miner carries on from its current clock and voltage. If that is above your limits, it is lowered first and judged after about 20 seconds, once the readings come from the new clock. The memory of clocks that failed starts empty.
 
@@ -338,6 +340,8 @@ Each setting has a short explanation beside it. These are the ones you're most l
 | Enforce Safe Frequency/Voltage Tiers | On | Uses the usual voltage for each clock: the pairs in `cpu_voltage_scaling_safeguards.csv` for the BM1370 chip, and values based on the stock settings for older chips |
 | Start at Logon | Off | Opens the program when you sign in to Windows. Windows only. |
 | Auto Start | Off | Starts tuning when the program opens |
+| Keep Message Logs | On | Saves the console and every error to a daily file, to find out later what went wrong |
+| Days to Keep Logs | 14 | Older daily files are deleted, both messages and miner readings |
 | Log Folder | `logs` | Where the logs are kept. Existing logs move along when you change it. |
 
 ### Display page
@@ -382,9 +386,10 @@ Everything is saved in `config.json`, which the program creates on first start. 
 
 | Option | Default | Meaning |
 |---|---|---|
-| `data_log_enabled` | `true` | Write the daily logs |
+| `data_log_enabled` | `true` | Write the daily files with the miners' readings |
+| `message_log_enabled` | `true` | Write the daily files with the messages. **Keep Message Logs** in the desktop window. |
 | `data_log_dir` | `"logs"` | The log folder, for the web version. In the desktop window, use **Log Folder** in Settings instead: it also moves your existing logs. |
-| `data_log_retention_days` | `14` | Delete daily logs older than this |
+| `data_log_retention_days` | `14` | Delete daily files older than this. **Days to Keep Logs** in the desktop window. |
 | `data_log_interval` | `30` | Seconds between log lines while a miner holds steady |
 | `firmware_check_hours` | `6` | How often to look for new firmware on GitHub. `0` turns it off, and also the daily look for a new version of this program. |
 
@@ -447,14 +452,14 @@ On Windows, use `python main.py headless`. Then open `http://<address of that co
 
 It uses the options of the [Web Server page](#web-server-page), except **Web Server** itself: without a window, the page always runs. If you never saved any, it opens to your home network on port 5000, without a password. To set them, use the desktop window on any computer and copy the `web_server` part of its `config.json`.
 
-The web page has the miner table, the graphs, the console, and Start and Stop:
+The web page has the miner table with its totals, the graphs, the console, and Start and Stop:
 
 - **Scan Network** and **Add Miner** recognize new miners and fill in their starting values. A scan adds every miner it finds, switched off. To change a nickname, right-click the miner and choose **Edit Miner**.
 - **AutoTuner Settings** has each miner's limits, its goal, and the three [switches of a Nano 3S](#avalon-nano-3s).
 - **Global Settings** has the main options of the [Tuner page](#tuner-page). Tick **Auto Start** to start tuning by itself when the program starts.
 - **Graphs** work like in the desktop window. Click a miner's name to hide its line. Without a window, the program reads each miner every 30 seconds for them, also while tuning is off.
 
-The table's colors, the suggested ranges, the Web Server page, Start at Logon and Log Folder are only in the desktop window. The page loads its styles from the internet, so the browser needs a connection.
+The table's colors, the suggested ranges, the Web Server page, Start at Logon and the settings for the logs are only in the desktop window. The page loads its styles from the internet, so the browser needs a connection.
 
 ### Start it with Linux
 
@@ -510,8 +515,11 @@ Then open `http://<address of that computer>:5000`. The same warning applies: th
 
 The logs are in the `logs` folder, or in the **Log Folder** you chose in Settings:
 
-- `miner_log_<date>.csv` has the raw readings of every miner. Files older than 14 days are deleted.
+- `miner_log_<date>.csv` has the raw readings of every miner.
+- `messages_<date>.log` has everything the console and the Errors list said, each start of the program, and the details of unexpected errors. Look here first when something went wrong. It contains your miners' addresses and nicknames, so check it before you share it.
 - `clock_history.csv` has 10-minute averages for the week and month graphs.
+
+The files with a date are deleted after 14 days, or after the **Days to Keep Logs** you chose.
 
 When you choose another folder, the program copies the logs there and only then deletes the old ones. If that fails, the old folder stays in use. A folder on the PC itself works best: a network drive that is off can make the program slow to open.
 

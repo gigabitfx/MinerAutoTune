@@ -15,7 +15,8 @@ from simulator import MODELS
 START = 1_000_000                        # the simulated clock's first second
 CASES = compare.cases()
 tuner = simulator.load_tuner()
-import chips                             # the same copy as the tuner's
+import chips                             # the same copies as the tuner's
+import outages
 
 
 def run(name, goal, hours=12, model=None, **options):
@@ -136,6 +137,121 @@ class Tuning(unittest.TestCase):
         finally:
             simulator.Miner = usual
         self.assertEqual(sum("own fan control" in line[2] for line in miner.log), 1)
+
+
+class Connection(unittest.TestCase):
+    """A clock that cuts the miner's own Wi-Fi, as 805 MHz does on one Gamma 601."""
+    CLOCK = 705                          # one that the made-up Gamma 601 climbs to
+
+    def tearDown(self):
+        outages._last.clear()
+
+    def lines(self, miner, text):
+        return [line for _, _, line in miner.log if text in line]
+
+    def minutes(self, miner, clock):
+        return sum(row[1] for row in miner.history if row[7] == clock) / 60
+
+    def shaky(self, miner):
+        """Gone for most of the time, but only at that clock."""
+        return miner.freq == self.CLOCK and miner.clock.now % 170 < 130
+
+    def test_avoids_the_clock(self):
+        for name in ("Gamma 601", "NerdQAxe++"):
+            with self.subTest(name):
+                self.CLOCK = {"Gamma 601": 705, "NerdQAxe++": 800}[name]
+                calm, limits = run(name, "max_hash", 6)
+                self.assertGreaterEqual(calm.freq, self.CLOCK)
+                miner, _ = run(name, "max_hash", 6, offline=self.shaky, signal=-53)
+                self.assertLess(miner.freq, self.CLOCK)
+                self.assertLess(self.minutes(miner, self.CLOCK), 40)
+                self.assertEqual(len(self.lines(miner, "Lost the connection")), 1)
+
+    def test_tries_it_again(self):
+        """After 8 hours, and then stays away for another 8."""
+        self.CLOCK = 800
+        miner, _ = run("NerdQAxe++", "max_hash", 20, offline=self.shaky)
+        lost = [minute for minute, _, text in miner.log if "Lost the connection" in text]
+        self.assertEqual(len(lost), 3)
+        for first, second in zip(lost, lost[1:]):
+            self.assertGreater(second - first, 8 * 60)
+
+    def test_message(self):
+        before = f"192.0.2.1 -> Lost the connection twice at {self.CLOCK} MHz"
+        for signal, text in (
+                (-53, ". Wi-Fi signal is good (-53 dBm), so this clock probably disturbs its "
+                      "connection. Going down -> "),
+                (-80, ". Wi-Fi signal is weak (-80 dBm), so the signal or this clock is the cause. "
+                      "Going down -> "),
+                (None, ", so this clock probably disturbs its connection. Going down -> ")):
+            with self.subTest(signal):
+                miner, _ = run("Gamma 601", "max_hash", 3, offline=self.shaky, signal=signal)
+                line, = self.lines(miner, "Lost the connection")
+                self.assertRegex(line[len(before + text):], r"^\d+ MHz / \d+ mV$")
+                self.assertEqual(line[:len(before + text)], before + text)
+
+    def test_others_gone_too(self):
+        """Then it is the network, and no clock is to blame."""
+        outages._last["192.0.2.2"] = [START, None]
+        miner, _ = run("Gamma 601", "max_hash", 6, offline=self.shaky)
+        self.assertFalse(self.lines(miner, "Lost the connection"))
+
+    def test_power_loss(self):
+        """It was switched off, twice in half an hour."""
+        gaps = [(START + 9000, START + 9200), (START + 10000, START + 10200)]
+
+        def started(now):
+            return max([START - 5000] + [end - 20 for _, end in gaps if end <= now])
+        miner, _ = run("Gamma 601", "max_hash", 6, offline=gaps, started=started, signal=-60)
+        self.assertFalse(self.lines(miner, "Lost the connection"))
+        back = self.lines(miner, "Back online")
+        self.assertEqual(len(back), 2)
+        for line in back:
+            self.assertRegex(line, r"^192\.0\.2\.1 -> Back online after \d+ failed reads \(\d+ min( \d+ s)?\) "
+                                   r"at \d+ MHz / \d+ mV\. Wi-Fi -60 dBm, restarted\.$")
+
+    def test_short_gaps(self):
+        """A single failed read now and then changes nothing."""
+        miner, _ = run("Gamma 601", "max_hash", 6, offline=lambda m: m.clock.now % 600 < 4)
+        self.assertFalse(self.lines(miner, "Lost the connection") + self.lines(miner, "Back online"))
+
+    def test_best_efficiency(self):
+        """It has a search of its own, which a lost connection doesn't steer."""
+        miner, _ = run("Gamma 601", "efficiency", 6, offline=self.shaky)
+        self.assertFalse(self.lines(miner, "Lost the connection"))
+
+    def test_setting_that_did_not_arrive(self):
+        """It is sent again, or the readings would count for the wrong clock."""
+        lost = []
+
+        class Shaky(simulator.Miner):
+            def request(self, method, url, **more):
+                if method == "patch" and len(lost) < 4 and self.clock.now > START + 600:
+                    lost.append(more["json"])
+                    self.clock.now += 10
+                    raise simulator.requests.exceptions.ConnectTimeout("offline")
+                return super().request(method, url, **more)
+        usual, simulator.Miner = simulator.Miner, Shaky
+        try:
+            miner, _ = run("Gamma 601", "max_hash", 4)
+        finally:
+            simulator.Miner = usual
+        self.assertEqual(len(lost), 4)
+        said = self.lines(miner, "Applied settings")[-1]
+        self.assertIn(f"Voltage = {miner.volt}mV, Frequency = {miner.freq}MHz", said)
+
+    def test_back_online(self):
+        for info, text in (
+                ({"uptimeSeconds": 9000, "wifiRSSI": -53}, " Wi-Fi -53 dBm, kept running."),
+                ({"uptimeSeconds": 100}, " Restarted."), ({"wifiRSSI": -53}, " Wi-Fi -53 dBm."), ({}, "")):
+            with self.subTest(info):
+                connection = outages.Connection("192.0.2.1")
+                connection.back(info, 1000)
+                for second in range(8):
+                    connection.failed(1010 + second)
+                self.assertEqual(
+                    outages.back_online(connection.back(info, 1010 + 676), "805 MHz / 1173 mV"),
+                    "Back online after 8 failed reads (11 min 16 s) at 805 MHz / 1173 mV." + text)
 
 
 class Voltages(unittest.TestCase):

@@ -127,10 +127,13 @@ class Miner:
     """One made-up miner: what it answers, and a record of what it did."""
     FAN = {"autofanspeed": 0, "fanspeed": 100}
 
-    def __init__(self, model, clock, freq, volt, seed=1, room=0.0, offline=()):
+    def __init__(self, model, clock, freq, volt, seed=1, room=0.0, offline=(), signal=None,
+                 started=None):
         self.model, self.clock, self.freq, self.volt = model, clock, freq, volt
         self.random, self.room, self.offline = random.Random(seed), room, offline
         self.seed = seed
+        # signal: dBm. started: a function that says when it was last switched on.
+        self.signal, self.started = signal, started
         self.at, self.errors, self.history = clock.now, 0.0, []
         power = model.power(freq, volt)
         self.temp, self.vr = (base + self.ambient() + per_watt * power for base, per_watt in (model.chip, model.vr))
@@ -161,6 +164,12 @@ class Miner:
         weight = sum(row[1] for row in rows) or 1
         return [sum(row[i] * row[1] for row in rows) / weight for i in (2, 3, 4)]
 
+    def unreachable(self):
+        """offline: (start, end) of each outage, or a function of this miner."""
+        if callable(self.offline):
+            return self.offline(self)
+        return any(start <= self.clock.now < end for start, end in self.offline)
+
     def noise(self, spread):
         return 1 + self.random.gauss(0, spread)
 
@@ -179,6 +188,10 @@ class Miner:
                 "vrTemp": round(self.vr), "hashRate": hashrate * self.noise(0.03),
                 "hashRate_1m": hashrate * self.noise(0.004),
                 "expectedHashrate": self.freq * model.cores / 1000}
+        if self.signal is not None:
+            info["wifiRSSI"] = self.signal
+        if self.started is not None:
+            info["uptimeSeconds"] = self.clock.now - self.started(self.clock.now)
         if not model.nerd and model.reports_errors:
             info["errorPercentage"] = model.errors(self.freq, self.volt) * self.noise(0.3)
             info["hashrateMonitor"] = {"asics": [{"errorCount": int(self.errors)}]}
@@ -193,7 +206,7 @@ class Miner:
 
     def request(self, method, url, json=None, **_):
         self.advance()
-        if any(start <= self.clock.now < end for start, end in self.offline):
+        if self.unreachable():
             self.clock.now += 5
             raise requests.exceptions.ConnectTimeout("offline")
         path = "/" + url.split("/", 3)[3]
@@ -223,7 +236,7 @@ class Nano(Miner):
 
     def request(self, method, url, json=None, **_):
         self.advance()
-        if any(start <= self.clock.now < end for start, end in self.offline):
+        if self.unreachable():
             self.clock.now += 5
             raise requests.exceptions.ConnectTimeout("offline")
         path = url.rsplit("/", 1)[1]
@@ -265,7 +278,7 @@ class Clock:
 
 def load_tuner(folder=PROJECT):
     """autotune.py and what it uses, from this folder."""
-    for name in ("autotune", "config", "mujina", "chips", "discover"):
+    for name in ("autotune", "config", "mujina", "chips", "discover", "outages"):
         sys.modules.pop(name, None)
     sys.path.insert(0, folder)
     try:
@@ -289,7 +302,8 @@ def run(tuner, miner_type, entry, hours=24, settings=None, folder=PROJECT, event
         miner = Miner(model or MODELS[miner_type], clock, *start, **options)
     ip = "192.0.2.1"                     # reserved for examples; nothing is sent there
     config_module = sys.modules["config"]
-    config = {**config_module.get_default_config(), "data_log_enabled": False, **(settings or {})}
+    config = {**config_module.get_default_config(), "data_log_enabled": False,
+              "message_log_enabled": False, **(settings or {})}
     chip = miner.model.info["ASICModel"]
     config["miners"] = [{"ip": ip, "type": f"{miner_type} ({chip})", "enabled": True, **entry}]
     waiting = sorted((clock.now + hour * 3600, change) for hour, change in events)

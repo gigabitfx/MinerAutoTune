@@ -100,7 +100,7 @@ def write_settings(folder):
                          min_volt=3496, start_volt="", max_error_percent=4)
         miners.append(miner)
     with open(os.path.join(folder, "config.json"), "w") as file:
-        json.dump({"miners": miners, "auto_start_autotuner": False,
+        json.dump({"miners": miners, "auto_start_autotuner": False, "message_log_enabled": False,
                    "data_log_dir": os.path.join(folder, "logs"), **own_look()}, file)
 
 

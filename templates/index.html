@@ -20,6 +20,7 @@
         table { width: 100%; border-collapse: collapse; }
         th, td { padding: 8px; text-align: left; border-bottom: 1px solid #374151; }
         th { background-color: #1f2937; }
+        tfoot td { border-top: 2px solid #4b5563; border-bottom: 0; }
         #status-output { background-color: #000; color: #e5e7eb; font-family: monospace; white-space: pre; overflow-x: auto; }
         #log-output { background-color: #000; color: #0f0; font-family: monospace; white-space: pre-wrap; word-wrap: break-word; }
         #log-output > div + div { margin-top: 1.5em; }
@@ -62,6 +63,13 @@
             <tbody>
                 <!-- Miner rows will be inserted here -->
             </tbody>
+            <!-- What the enabled miners do together -->
+            <tfoot class="font-bold">
+                <tr id="totals-row">
+                    <td class="px-6 py-4"></td><td class="px-6 py-4"></td><td colspan="5"></td>
+                    <td class="px-6 py-4"></td><td class="px-6 py-4"></td><td colspan="2"></td>
+                </tr>
+            </tfoot>
         </table>
     </div>
 
@@ -339,6 +347,7 @@
             for (const [ip, row] of existingRows) {
                 row.remove();
             }
+            showTotals(miners, liveDataResults);
 
         } catch (error) {
             console.error("Unified refresh failed:", error);
@@ -346,6 +355,19 @@
         }
     }
     
+    // The same as in the desktop window, see totals() in readings.py
+    function showTotals(miners, liveData) {
+        const enabled = miners.filter(miner => miner.enabled).length;
+        const live = liveData.filter((data, index) => data && miners[index].enabled);
+        const sum = (key, unit) => live.length
+            ? `${live.reduce((total, data) => total + (data[key] || 0), 0).toFixed(2)} ${unit}` : '-';
+        const cells = document.getElementById('totals-row').cells;
+        cells[0].textContent = `${miners.length} miner${miners.length === 1 ? '' : 's'}`;
+        cells[1].textContent = `${enabled} enabled`;
+        cells[3].textContent = sum('hashRate', 'GH/s');
+        cells[4].textContent = sum('power', 'W');
+    }
+
     async function fetchMinerStatus() {
         try {
             const lines = await apiCall('/api/miner-status');

@@ -41,12 +41,24 @@ FIRST = 2               # where the values start in a run
 GOALS = {"max_hash": "Max Hashrate", "efficiency": "Best Efficiency"}   # as in the log
 DASHED = "efficiency"
 
+# What the enabled miners do together. hashrate in GH/s and watts are None without readings.
+Totals = namedtuple("Totals", "miners enabled hashrate watts")
+
 GAP = 150               # no reading for longer than this leaves a hole in the line
 KEEP = 25 * HOUR        # exact readings are kept this long; older ones are averages
 HISTORY_FILE = "clock_history.csv"
 HISTORY_DAYS = 40
 BUCKET = 600            # seconds averaged into one row of the history
 THIN = 15               # seconds between live readings kept while no setting changes
+
+
+def totals(miners, live):
+    """The row below the miner table. live: address -> (hashrate, watts) of those that answer."""
+    enabled = [miner["ip"] for miner in miners if miner.get("enabled")]
+    found = [live[ip] for ip in enabled if ip in live]
+    return Totals(len(miners), len(enabled),
+                  sum(hashrate or 0 for hashrate, _ in found) if found else None,
+                  sum(watts or 0 for _, watts in found) if found else None)
 
 
 def _number(text):

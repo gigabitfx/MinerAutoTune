@@ -162,6 +162,7 @@ def get_default_config():
         # and benchmarking. Dense while a miner settles after a change, sparse
         # while it holds steady, plus a row for every adjustment or fault.
         "data_log_enabled": True,
+        "message_log_enabled": True,    # what the console says, in messages_YYYYMMDD.log
         "data_log_dir": DEFAULT_LOG_DIR,
         "data_log_interval": 30,        # seconds between rows while holding steady
         "data_log_retention_days": 14,  # older daily files are deleted on rotation
