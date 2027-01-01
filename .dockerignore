@@ -10,7 +10,8 @@ v1
 logs
 data
 docs
-launcher
+launcher/*
+!launcher/launcher.cs
 release
 tests
 tools
