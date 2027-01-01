@@ -1083,12 +1083,12 @@ class BitaxeAutotuningApp:
             self.tree_items_by_ip[miner["ip"]] = item_id
             self._show_limits(miner["ip"], miner)
 
+        self._miners_changed()            # before the columns, which make room for the totals
         self._fit_table_rows()
         self._fit_table_columns(grow_only=False)
         self._refresh_links()
 
         self.log_message(f"Loaded {len(miners)} miners.", "success")
-        self._miners_changed()
 
     def _no_readings(self):
         """A dash for every column after Nickname, Type and IP."""
