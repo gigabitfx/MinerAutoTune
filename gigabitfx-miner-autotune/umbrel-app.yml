@@ -4,7 +4,7 @@ name: Miner AutoTune
 tagline: Tunes your small Bitcoin miners
 icon: https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/icon.png
 category: bitcoin
-version: "1.0.2"
+version: "1.0.4"
 port: 5021
 description: >-
   Monitors and tunes small Bitcoin miners on your home network. It finds the best clock speed and
@@ -36,7 +36,18 @@ gallery:
   - https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/2.png
   - https://raw.githubusercontent.com/gigabitfx/MinerAutoTune/main/docs/umbrel/3.png
 releaseNotes: >-
-  The first version for Umbrel. The web page has graphs, all miner settings, Auto Start and a time zone.
+  New tuning for every supported miner: it compares settings by their good hashes, lowers the
+  voltage when heat or power stops the climb, and changes settings less often.
+
+
+  The table has a row with the number of miners, their hashrate and their watts, and hashrates from
+  1000 GH/s are in TH/s.
+
+
+  If a clock cuts a miner's Wi-Fi connection again and again, the tuner avoids it for 8 hours.
+
+
+  Messages and errors are saved for 14 days, in a daily file in the app's logs folder.
 dependencies: []
 path: ""
 defaultUsername: ""
